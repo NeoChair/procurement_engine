@@ -2,7 +2,7 @@
 import type { SummaryRow } from "@/app/api/salessummary/route";
 import { weightedGrowthFactor, newProductDaily, isNewProduct, isDrop, medianTrend, type LogicMode, type TrendMedianWindow } from "./logicMode";
 import { rebalanceSku, RATIO_WAREHOUSES, type RatioWh, type Week1AllocMode, type ActualRatio } from "./rebalance";
-import { isWhOn } from "./skuRules";
+import { isWhOn, isSkuListed } from "./skuRules";
 import { runShipWeeks, LOW_VOLUME_MIN_QTY, type ShipCtx, type CapacityTable, type CapReportRow } from "./capacity";
 
 /** default_manual 모드 선적 추세 계산용: SKU+창고별 작년 오늘 -30일~+150일 6구간(30일씩) 판매 중위값. */
@@ -218,6 +218,8 @@ export function computeShipTables(
 
     for (const r of rows) {
         if (isDrop(r.SKU)) continue;
+        // IsOn이 FALSE/KEEP인 SKU는 선적 계산에서 아예 뺀다 → 화면 목록·선적 요약·공장 캐파 합계에 안 들어간다.
+        if (!isSkuListed(r.SKU)) continue;
         const meta = skuMeta.get(r.SKU);
         const factory = meta?.Factory ?? "-";
         const producing = meta?.IsOn === "TRUE" ? "생산" : "-";

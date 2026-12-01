@@ -8,13 +8,10 @@ import type { FilterState } from "@/components/sidebarFilters";
 import { computeShipTables, type Ship2Row } from "@/lib/calc/shipCalc";
 import type { CapReportRow } from "@/lib/calc/capacity";
 import { useSalesSummary, useForecastMap, EMPTY_SUMMARY } from "@/lib/queries";
-import { isWhOn } from "@/lib/calc/skuRules";
+import { isWhOn, isSkuListed } from "@/lib/calc/skuRules";
 import { useLang } from "@/lib/i18n";
 
 type MainSkuRecord = { SKU: string; IsOn: string; Factory: string };
-const MAIN_SKU_MAP = new Map<string, MainSkuRecord>(
-    (mainSkuData as MainSkuRecord[]).map(r => [r.SKU, r])
-);
 
 function n(v: number | undefined): string { return (v ?? 0).toLocaleString(); }
 function nd(v: number | undefined): string {
@@ -46,6 +43,12 @@ const DSI_STATUS_FONT: Record<NonNullable<DsiStatus>, string> = {
     yellow: "9C6500",
     green: "006100",
 };
+// MAIN_SKU에서 이 창고가 FALSE(선적 안 하는 창고)인 행의 Status 표시.
+const STATUS_OFF_TEXT = "Grey";
+const STATUS_OFF_LABEL = "⚫ Grey";
+const STATUS_OFF_CLASS = "!bg-gray-200 text-gray-600 font-semibold";
+const STATUS_OFF_FILL = "D9D9D9";
+const STATUS_OFF_FONT = "595959";
 
 /** 화면에서 사람이 직접 고칠 수 있는 필드. SKU+창고(row.key)별로 필드 단위 오버라이드를 둔다.
  *  세션 임시 상태일 뿐 서버/DB에는 저장하지 않는다 — 새로고침하면 사라진다. */
@@ -203,14 +206,15 @@ function buildShip2Columns(
                 : `=ROUND(MIN(MAX(0,I${row}-(R${row}+Q${row}-H${row}*7)),MAX(0,I${row})),0)`,
         },
         {
+            // MAIN_SKU에서 이 창고가 FALSE인 행(선적량 0으로 막힌 행)은 재고 상태와 상관없이 Grey로 표시한다.
             key: "STATUS",
             label: "Status",
             align: "left",
-            getValue: r => r.dsiStatus == null ? "" : DSI_STATUS_TEXT[r.dsiStatus],
-            render: r => r.dsiStatus == null ? "" : DSI_STATUS_LABEL[r.dsiStatus],
-            cellClassName: r => r.dsiStatus == null ? "bg-inherit" : DSI_STATUS_CLASS[r.dsiStatus],
-            exportFill: r => r.dsiStatus == null ? undefined : DSI_STATUS_FILL[r.dsiStatus],
-            exportFontColor: r => r.dsiStatus == null ? undefined : DSI_STATUS_FONT[r.dsiStatus],
+            getValue: r => !isWhOn(r.sku, r.wh) ? STATUS_OFF_TEXT : r.dsiStatus == null ? "" : DSI_STATUS_TEXT[r.dsiStatus],
+            render: r => !isWhOn(r.sku, r.wh) ? STATUS_OFF_LABEL : r.dsiStatus == null ? "" : DSI_STATUS_LABEL[r.dsiStatus],
+            cellClassName: r => !isWhOn(r.sku, r.wh) ? STATUS_OFF_CLASS : r.dsiStatus == null ? "bg-inherit" : DSI_STATUS_CLASS[r.dsiStatus],
+            exportFill: r => !isWhOn(r.sku, r.wh) ? STATUS_OFF_FILL : r.dsiStatus == null ? undefined : DSI_STATUS_FILL[r.dsiStatus],
+            exportFontColor: r => !isWhOn(r.sku, r.wh) ? STATUS_OFF_FONT : r.dsiStatus == null ? undefined : DSI_STATUS_FONT[r.dsiStatus],
         },
     ];
 
@@ -277,7 +281,8 @@ export default function ShipTable2({ filters }: { filters: FilterState }) {
         const tables = computeShipTables(rows, skuMeta, filters.logicMode, filters.rebalance, filters.week1AllocMode, shipRatio84d, forecastMap, trendMediansByWh, baseDateFromGathDe(filters.gathDe),
             { enabled: true, capacity: filters.capacity });
         // 창고별 FALSE 행도 숨기지 않고 선적량 0으로 보여준다(계산은 shipCalc에서 0 처리).
-        let r = tables.table2.filter(row => MAIN_SKU_MAP.get(row.sku)?.IsOn !== "FALSE");
+        // IsOn이 FALSE/false/KEEP인 SKU는 목록에서 뺀다.
+        let r = tables.table2.filter(row => isSkuListed(row.sku));
         r = applyFilters(r, filters);
         // 계산모드/재배분과 무관하게 항상 같은 순서(SKU→창고)로 유지해야, 사용자가 컬럼 정렬 중일 때
         // 동점 행들의 순서가 계산모드 변경만으로 뒤섞이지 않는다. 선적량 큰 순 기본표시는 defaultSort로 처리.
