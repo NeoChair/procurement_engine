@@ -1,7 +1,7 @@
 [
   {
     "SKU": "CHA-MS-801-BK",
-    "IsOn": "TRUE",
+    "IsOn": "FALSE",
     "Factory": "MT",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -10,7 +10,7 @@
   },
   {
     "SKU": "CHA-MS-801-GY",
-    "IsOn": "TRUE",
+    "IsOn": "FALSE",
     "Factory": "MT",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -19,7 +19,7 @@
   },
   {
     "SKU": "CHA-MS-801-BL",
-    "IsOn": "KEEP",
+    "IsOn": "FALSE",
     "Factory": "MT",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -28,7 +28,7 @@
   },
   {
     "SKU": "CHA-MS-801-PK",
-    "IsOn": "KEEP",
+    "IsOn": "FALSE",
     "Factory": "MT",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -37,7 +37,7 @@
   },
   {
     "SKU": "CHA-MS-801-SB",
-    "IsOn": "KEEP",
+    "IsOn": "FALSE",
     "Factory": "MT",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -154,7 +154,7 @@
   },
   {
     "SKU": "CHA-MS-DBSH-BG",
-    "IsOn": "TRUE",
+    "IsOn": "FALSE",
     "Factory": "MT",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -163,7 +163,7 @@
   },
   {
     "SKU": "CHA-MS-DBSH-BK",
-    "IsOn": "TRUE",
+    "IsOn": "FALSE",
     "Factory": "MT",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -172,7 +172,7 @@
   },
   {
     "SKU": "CHA-MS-DBSH-GY",
-    "IsOn": "TRUE",
+    "IsOn": "FALSE",
     "Factory": "MT",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -181,7 +181,7 @@
   },
   {
     "SKU": "CHA-MS-DBSH-PK",
-    "IsOn": "TRUE",
+    "IsOn": "FALSE",
     "Factory": "MT",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -190,7 +190,7 @@
   },
   {
     "SKU": "CHA-MS-DBSH-PR",
-    "IsOn": "TRUE",
+    "IsOn": "FALSE",
     "Factory": "MT",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -370,7 +370,7 @@
   },
   {
     "SKU": "CHA-MS-STDBSH-BK",
-    "IsOn": "TRUE",
+    "IsOn": "FALSE",
     "Factory": "MT",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -379,7 +379,7 @@
   },
   {
     "SKU": "CHA-MS-STDBSH-BG",
-    "IsOn": "TRUE",
+    "IsOn": "FALSE",
     "Factory": "MT",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -388,7 +388,7 @@
   },
   {
     "SKU": "CHA-MS-STDBSH-GY",
-    "IsOn": "TRUE",
+    "IsOn": "FALSE",
     "Factory": "MT",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -397,7 +397,7 @@
   },
   {
     "SKU": "CHA-MS-STDBSH-PK",
-    "IsOn": "TRUE",
+    "IsOn": "FALSE",
     "Factory": "MT",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -406,7 +406,7 @@
   },
   {
     "SKU": "CHA-MS-STDBSH-PR",
-    "IsOn": "TRUE",
+    "IsOn": "FALSE",
     "Factory": "MT",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -834,7 +834,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "CHA-GM-PCC-PUWH",
@@ -1230,7 +1230,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "TRUE"
+    "NJ": "FALSE"
   },
   {
     "SKU": "CHA-HC-ACT-IV",
@@ -1239,7 +1239,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "TRUE"
+    "NJ": "FALSE"
   },
   {
     "SKU": "CHA-HC-ACT-DG",
@@ -1248,7 +1248,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "TRUE"
+    "NJ": "FALSE"
   },
   {
     "SKU": "CHA-HC-ACT-BK",
@@ -1257,7 +1257,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "TRUE"
+    "NJ": "FALSE"
   },
   {
     "SKU": "CHA-HC-ACT-OR",
@@ -1266,7 +1266,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "TRUE"
+    "NJ": "FALSE"
   },
   {
     "SKU": "CHA-PU-BLC-BK",
@@ -1945,7 +1945,7 @@
   },
   {
     "SKU": "MAT-ME-BA-5T",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -1999,7 +1999,7 @@
   },
   {
     "SKU": "MAT-ME-BA-6T",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2008,7 +2008,7 @@
   },
   {
     "SKU": "MAT-ME-BA-6TX",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2017,7 +2017,7 @@
   },
   {
     "SKU": "MAT-ME-BA-6F",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2026,7 +2026,7 @@
   },
   {
     "SKU": "MAT-ME-BA-6Q",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2053,7 +2053,7 @@
   },
   {
     "SKU": "MAT-ME-BA-8T",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2062,7 +2062,7 @@
   },
   {
     "SKU": "MAT-ME-BA-8TX",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2071,7 +2071,7 @@
   },
   {
     "SKU": "MAT-ME-BA-8F",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2080,7 +2080,7 @@
   },
   {
     "SKU": "MAT-ME-BA-8Q",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2107,7 +2107,7 @@
   },
   {
     "SKU": "MAT-ME-BA-10T",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2125,7 +2125,7 @@
   },
   {
     "SKU": "MAT-ME-BA-10F",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2134,7 +2134,7 @@
   },
   {
     "SKU": "MAT-ME-BA-10Q",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2161,7 +2161,7 @@
   },
   {
     "SKU": "MAT-ME-BA-12T",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2179,7 +2179,7 @@
   },
   {
     "SKU": "MAT-ME-BA-12F",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2188,7 +2188,7 @@
   },
   {
     "SKU": "MAT-ME-BA-12Q",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2197,7 +2197,7 @@
   },
   {
     "SKU": "MAT-ME-BA-12K",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2206,7 +2206,7 @@
   },
   {
     "SKU": "MAT-ME-BA-12CK",
-    "IsOn": "TRUE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
@@ -2260,7 +2260,7 @@
   },
   {
     "SKU": "MAT-ME-BA-14CK",
-    "IsOn": "FALSE",
+    "IsOn": "KEEP",
     "Factory": "GF",
     "GA": "TRUE",
     "TX": "TRUE",
