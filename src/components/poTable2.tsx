@@ -8,6 +8,7 @@ import type { FilterState } from "@/components/sidebarFilters";
 import { computePoCalc, aggregatePoBySku, type PoCalcRowAgg } from "@/lib/calc/poCalc";
 import { useSalesSummary, useForecastMap, EMPTY_SUMMARY } from "@/lib/queries";
 import { useLang } from "@/lib/i18n";
+import { isSkuListed } from "@/lib/calc/skuRules";
 
 type MainSkuRecord = { SKU: string; IsOn: string; Factory: string };
 const MAIN_SKU_MAP = new Map<string, MainSkuRecord>(
@@ -57,7 +58,8 @@ export default function PoTable2({ filters }: { filters: FilterState }) {
     const displayRows = useMemo<DisplayRow[]>(() => {
         let calc = computePoCalc(rows, filters.logicMode, shipRatio84d, forecastMap, trendMedians, baseDateFromGathDe(filters.gathDe));
 
-        calc = calc.filter(r => MAIN_SKU_MAP.get(r.sku)?.IsOn !== "FALSE");
+        // IsOn이 FALSE/false/KEEP인 SKU는 목록에서 뺀다.
+        calc = calc.filter(r => isSkuListed(r.sku));
 
         if (filters.skuQuery) {
             const q = filters.skuQuery.toUpperCase();

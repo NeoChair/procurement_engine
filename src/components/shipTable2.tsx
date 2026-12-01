@@ -7,14 +7,12 @@ import DataTable, { type DataTableColumn } from "@/components/dataTable";
 import type { FilterState } from "@/components/sidebarFilters";
 import { computeShipTables, type Ship2Row } from "@/lib/calc/shipCalc";
 import type { CapReportRow } from "@/lib/calc/capacity";
+import type { CapOverRow } from "@/lib/calc/shipCalc";
 import { useSalesSummary, useForecastMap, EMPTY_SUMMARY } from "@/lib/queries";
-import { isWhOn } from "@/lib/calc/skuRules";
+import { isWhOn, isSkuListed } from "@/lib/calc/skuRules";
 import { useLang } from "@/lib/i18n";
 
 type MainSkuRecord = { SKU: string; IsOn: string; Factory: string };
-const MAIN_SKU_MAP = new Map<string, MainSkuRecord>(
-    (mainSkuData as MainSkuRecord[]).map(r => [r.SKU, r])
-);
 
 function n(v: number | undefined): string { return (v ?? 0).toLocaleString(); }
 function nd(v: number | undefined): string {
@@ -46,6 +44,12 @@ const DSI_STATUS_FONT: Record<NonNullable<DsiStatus>, string> = {
     yellow: "9C6500",
     green: "006100",
 };
+// MAIN_SKU에서 이 창고가 FALSE(선적 안 하는 창고)인 행의 Status 표시.
+const STATUS_OFF_TEXT = "Grey";
+const STATUS_OFF_LABEL = "⚫ Grey";
+const STATUS_OFF_CLASS = "!bg-gray-200 text-gray-600 font-semibold";
+const STATUS_OFF_FILL = "D9D9D9";
+const STATUS_OFF_FONT = "595959";
 
 /** 화면에서 사람이 직접 고칠 수 있는 필드. SKU+창고(row.key)별로 필드 단위 오버라이드를 둔다.
  *  세션 임시 상태일 뿐 서버/DB에는 저장하지 않는다 — 새로고침하면 사라진다. */
@@ -66,7 +70,8 @@ function computeEffective(r: Ship2Row, ov: RowOverride | undefined) {
     const avail = (r.oh ?? 0) + (r.it ?? 0) + (r.shipPlan ?? 0);
     const need28 = r.need28d ?? 0;
     // MAIN_SKU에서 이 창고가 FALSE면 2~5주차 계산값도 0(사람이 직접 입력한 값은 그대로 존중).
-    const whOn = isWhOn(r.sku, r.wh);
+    // WF 합산 SKU에서 WF로 넘긴 창고 행도 2~5주차를 다시 굴리지 않고 0으로 둔다.
+    const whOn = isWhOn(r.sku, r.wh) && r.wfMerged !== "from";
     const computedBase: Record<WeekField, number> = {
         shipQty: r.shipQty ?? 0, week2: r.week2 ?? 0, week3: r.week3 ?? 0, week4: r.week4 ?? 0, week5: r.week5 ?? 0,
     };
@@ -152,7 +157,7 @@ function buildShip2Columns(
         // 재배분(Rebalance)이 켜져 있으면 재배분 결과라서 수식으로 재현할 수 없으므로 값 그대로 둔다.
         {
             ...weekColumn("shipQty", t("선적량", "Shipping Plan Qty")), key: "SHIP_QTY",
-            getFormula: (r, row) => (rebalance || r.capAdjusted || computeEffective(r, overrides[r.key]).overridden.shipQty || !isWhOn(r.sku, r.wh))
+            getFormula: (r, row) => (rebalance || r.capAdjusted || computeEffective(r, overrides[r.key]).overridden.shipQty || !isWhOn(r.sku, r.wh) || r.wfMerged)
                 ? undefined
                 : `=ROUND(MIN(MAX(0,I${row}-((E${row}+F${row}+G${row})-J${row})),MAX(0,I${row})),0)`,
         },
@@ -165,7 +170,7 @@ function buildShip2Columns(
         },
         {
             ...weekColumn("week2", t("선적량 2주", "Shipping Plan Qty Week 2")), key: "WEEK2",
-            getFormula: (r, row) => (r.capAdjusted || computeEffective(r, overrides[r.key]).overridden.week2 || !isWhOn(r.sku, r.wh))
+            getFormula: (r, row) => (r.capAdjusted || computeEffective(r, overrides[r.key]).overridden.week2 || !isWhOn(r.sku, r.wh) || r.wfMerged)
                 ? undefined
                 : `=ROUND(MIN(MAX(0,I${row}-(L${row}+K${row}-H${row}*7)),MAX(0,I${row})),0)`,
         },
@@ -176,7 +181,7 @@ function buildShip2Columns(
         },
         {
             ...weekColumn("week3", t("선적량 3주", "Shipping Plan Qty Week 3")), key: "WEEK3",
-            getFormula: (r, row) => (r.capAdjusted || computeEffective(r, overrides[r.key]).overridden.week3 || !isWhOn(r.sku, r.wh))
+            getFormula: (r, row) => (r.capAdjusted || computeEffective(r, overrides[r.key]).overridden.week3 || !isWhOn(r.sku, r.wh) || r.wfMerged)
                 ? undefined
                 : `=ROUND(MIN(MAX(0,I${row}-(N${row}+M${row}-H${row}*7)),MAX(0,I${row})),0)`,
         },
@@ -187,7 +192,7 @@ function buildShip2Columns(
         },
         {
             ...weekColumn("week4", t("선적량 4주", "Shipping Plan Qty Week 4")), key: "WEEK4",
-            getFormula: (r, row) => (r.capAdjusted || computeEffective(r, overrides[r.key]).overridden.week4 || !isWhOn(r.sku, r.wh))
+            getFormula: (r, row) => (r.capAdjusted || computeEffective(r, overrides[r.key]).overridden.week4 || !isWhOn(r.sku, r.wh) || r.wfMerged)
                 ? undefined
                 : `=ROUND(MIN(MAX(0,I${row}-(P${row}+O${row}-H${row}*7)),MAX(0,I${row})),0)`,
         },
@@ -198,19 +203,20 @@ function buildShip2Columns(
         },
         {
             ...weekColumn("week5", t("선적량 5주", "Shipping Plan Qty Week 5")), key: "WEEK5",
-            getFormula: (r, row) => (r.capAdjusted || computeEffective(r, overrides[r.key]).overridden.week5 || !isWhOn(r.sku, r.wh))
+            getFormula: (r, row) => (r.capAdjusted || computeEffective(r, overrides[r.key]).overridden.week5 || !isWhOn(r.sku, r.wh) || r.wfMerged)
                 ? undefined
                 : `=ROUND(MIN(MAX(0,I${row}-(R${row}+Q${row}-H${row}*7)),MAX(0,I${row})),0)`,
         },
         {
+            // MAIN_SKU에서 이 창고가 FALSE인 행(선적량 0으로 막힌 행)은 재고 상태와 상관없이 Grey로 표시한다.
             key: "STATUS",
             label: "Status",
             align: "left",
-            getValue: r => r.dsiStatus == null ? "" : DSI_STATUS_TEXT[r.dsiStatus],
-            render: r => r.dsiStatus == null ? "" : DSI_STATUS_LABEL[r.dsiStatus],
-            cellClassName: r => r.dsiStatus == null ? "bg-inherit" : DSI_STATUS_CLASS[r.dsiStatus],
-            exportFill: r => r.dsiStatus == null ? undefined : DSI_STATUS_FILL[r.dsiStatus],
-            exportFontColor: r => r.dsiStatus == null ? undefined : DSI_STATUS_FONT[r.dsiStatus],
+            getValue: r => !isWhOn(r.sku, r.wh) ? STATUS_OFF_TEXT : r.dsiStatus == null ? "" : DSI_STATUS_TEXT[r.dsiStatus],
+            render: r => !isWhOn(r.sku, r.wh) ? STATUS_OFF_LABEL : r.dsiStatus == null ? "" : DSI_STATUS_LABEL[r.dsiStatus],
+            cellClassName: r => !isWhOn(r.sku, r.wh) ? STATUS_OFF_CLASS : r.dsiStatus == null ? "bg-inherit" : DSI_STATUS_CLASS[r.dsiStatus],
+            exportFill: r => !isWhOn(r.sku, r.wh) ? STATUS_OFF_FILL : r.dsiStatus == null ? undefined : DSI_STATUS_FILL[r.dsiStatus],
+            exportFontColor: r => !isWhOn(r.sku, r.wh) ? STATUS_OFF_FONT : r.dsiStatus == null ? undefined : DSI_STATUS_FONT[r.dsiStatus],
         },
     ];
 
@@ -277,12 +283,13 @@ export default function ShipTable2({ filters }: { filters: FilterState }) {
         const tables = computeShipTables(rows, skuMeta, filters.logicMode, filters.rebalance, filters.week1AllocMode, shipRatio84d, forecastMap, trendMediansByWh, baseDateFromGathDe(filters.gathDe),
             { enabled: true, capacity: filters.capacity });
         // 창고별 FALSE 행도 숨기지 않고 선적량 0으로 보여준다(계산은 shipCalc에서 0 처리).
-        let r = tables.table2.filter(row => MAIN_SKU_MAP.get(row.sku)?.IsOn !== "FALSE");
+        // IsOn이 FALSE/false/KEEP인 SKU는 목록에서 뺀다.
+        let r = tables.table2.filter(row => isSkuListed(row.sku));
         r = applyFilters(r, filters);
         // 계산모드/재배분과 무관하게 항상 같은 순서(SKU→창고)로 유지해야, 사용자가 컬럼 정렬 중일 때
         // 동점 행들의 순서가 계산모드 변경만으로 뒤섞이지 않는다. 선적량 큰 순 기본표시는 defaultSort로 처리.
         r = [...r].sort((a, b) => a.sku.localeCompare(b.sku) || a.wh.localeCompare(b.wh));
-        return { rows: r, capReport: tables.capReport, capSkipped: tables.capSkippedByRebalance };
+        return { rows: r, capReport: tables.capReport, capOverByRebalance: tables.capOverByRebalance };
     }, [rows, filters, shipRatio84d, forecastMap, trendMediansByWh]);
 
     const columns = useMemo(
@@ -296,7 +303,7 @@ export default function ShipTable2({ filters }: { filters: FilterState }) {
     return (
         <div className="w-full px-2 py-4">
             {Object.keys(filters.capacity).length > 0 && (
-                <CapacityReport report={displayRows.capReport} skipped={displayRows.capSkipped} />
+                <CapacityReport report={displayRows.capReport} overByRebalance={displayRows.capOverByRebalance} />
             )}
             <DataTable
                 columns={columns}
@@ -312,18 +319,26 @@ export default function ShipTable2({ filters }: { filters: FilterState }) {
     );
 }
 
-/** ④ 증감배수까지 빼도 캐파를 넘는 공장·주차만 경고한다 (넘치지 않으면 아무것도 안 보임). */
-function CapacityReport({ report, skipped }: { report: CapReportRow[]; skipped: boolean }) {
+/** ④ 증감배수까지 빼도 캐파를 넘는 공장·주차, 그리고 재배분(Zero채움)으로 캐파를 넘은 공장을 경고한다
+ *  (넘치지 않으면 아무것도 안 보임). */
+function CapacityReport({ report, overByRebalance }: { report: CapReportRow[]; overByRebalance: CapOverRow[] }) {
     const { t } = useLang();
-    if (skipped) {
-        return <div className="mb-4 rounded-md bg-[#fff8e1] px-4 py-3 text-sm font-semibold text-[#f57f17]">⚠️ {t("선적 비율 재배분이 켜져 있어 캐파 상한을 적용하지 않았습니다.", "Capacity limit not applied because rebalancing is ON.")}</div>;
-    }
     const overs = report.filter(r => r.over);
-    if (overs.length === 0) return null;
+    if (overs.length === 0 && overByRebalance.length === 0) return null;
     return (
-        <div className="mb-4 rounded-md bg-[#ffe0e0] px-4 py-3 text-sm font-semibold text-[#c62828]">
-            ⚠️ {t("증감배수까지 빼도 캐파를 넘습니다 — 공장 캐파가 평소 판매도 감당하지 못하는 상황입니다", "Still over capacity after removing the trend multiplier — capacity cannot cover base demand")}:{" "}
-            {overs.map(r => `${r.factory} ${r.week}${t("주", "W")} (${r.shipped.toLocaleString()} / ${r.cap.toLocaleString()})`).join(", ")}
-        </div>
+        <>
+            {overs.length > 0 && (
+                <div className="mb-4 rounded-md bg-[#ffe0e0] px-4 py-3 text-sm font-semibold text-[#c62828]">
+                    ⚠️ {t("증감배수까지 빼도 캐파를 넘습니다 — 공장 캐파가 평소 판매도 감당하지 못하는 상황입니다", "Still over capacity after removing the trend multiplier — capacity cannot cover base demand")}:{" "}
+                    {overs.map(r => `${r.factory} ${r.week}${t("주", "W")} (${r.shipped.toLocaleString()} / ${r.cap.toLocaleString()})`).join(", ")}
+                </div>
+            )}
+            {overByRebalance.length > 0 && (
+                <div className="mb-4 rounded-md bg-[#fff8e1] px-4 py-3 text-sm font-semibold text-[#f57f17]">
+                    ⚠️ {t("재배분 Zero채움으로 1주차가 캐파를 넘었습니다", "Rebalancing (zero-fill) pushed week 1 over capacity")}:{" "}
+                    {overByRebalance.map(r => `${r.factory} (${r.shipped.toLocaleString()} / ${r.cap.toLocaleString()})`).join(", ")}
+                </div>
+            )}
+        </>
     );
 }

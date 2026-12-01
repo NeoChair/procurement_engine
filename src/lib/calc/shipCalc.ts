@@ -2,7 +2,7 @@
 import type { SummaryRow } from "@/app/api/salessummary/route";
 import { weightedGrowthFactor, newProductDaily, isNewProduct, isDrop, medianTrend, type LogicMode, type TrendMedianWindow } from "./logicMode";
 import { rebalanceSku, RATIO_WAREHOUSES, type RatioWh, type Week1AllocMode, type ActualRatio } from "./rebalance";
-import { isWhOn } from "./skuRules";
+import { isWhOn, isSkuListed } from "./skuRules";
 import { runShipWeeks, LOW_VOLUME_MIN_QTY, type ShipCtx, type CapacityTable, type CapReportRow } from "./capacity";
 
 /** default_manual 모드 선적 추세 계산용: SKU+창고별 작년 오늘 -30일~+150일 6구간(30일씩) 판매 중위값. */
@@ -151,7 +151,45 @@ export type Ship2Row = {
     capLabels: string[];
     /** 이 행의 공장이 캐파로 줄어든 주가 있음 → 엑셀 수식 대신 값으로 내보낸다 */
     capAdjusted: boolean;
+    /** WF 합산 SKU(MAT-HY-PL): "to"=다른 창고 선적량을 받은 WF 행, "from"=WF로 넘기고 0이 된 행.
+     *  선적량이 식 결과가 아니므로 엑셀 수식 대신 값으로 내보낸다. */
+    wfMerged: "to" | "from" | null;
 };
+
+/** 이 SKU들은 WF를 뺀 모든 창고(CA/TX/NJ/GA)의 1~5주차 선적량을 WF에 합산한다(그 창고들은 0). */
+const WF_MERGE_SKU_PREFIXES = ["MAT-HY-PL"];
+
+export function isWfMergeSku(sku: string): boolean {
+    const s = sku.trim().toUpperCase();
+    return WF_MERGE_SKU_PREFIXES.some(p => s.startsWith(p));
+}
+
+/** WF 합산 SKU의 CA/TX/NJ/GA 선적량(1~5주차)을 WF 행에 더하고 원래 행은 0으로 만든다.
+ *  같은 SKU = 같은 공장 안에서 옮기는 것이라 공장 캐파 합계는 그대로다. */
+function mergeShipToWf(table2: Ship2Row[]) {
+    const bySku = new Map<string, Ship2Row[]>();
+    for (const row of table2) {
+        if (!isWfMergeSku(row.sku)) continue;
+        const list = bySku.get(row.sku);
+        if (list) list.push(row);
+        else bySku.set(row.sku, [row]);
+    }
+    for (const rows of bySku.values()) {
+        const wf = rows.find(r => r.wh === "WF");
+        if (!wf) continue;
+        wf.wfMerged = "to";
+        for (const row of rows) {
+            if (row === wf) continue;
+            wf.shipQty += row.shipQty;
+            wf.week2 += row.week2;
+            wf.week3 += row.week3;
+            wf.week4 += row.week4;
+            wf.week5 += row.week5;
+            row.shipQty = row.week2 = row.week3 = row.week4 = row.week5 = 0;
+            row.wfMerged = "from";
+        }
+    }
+}
 
 /** 창고별 Floor 기반 일수요(healthy demand) 계산: 56일(50%)+28일(30%)+7일(20%) 가중, 결측 기간은 재정규화.
  *  cy7/cy28/cy56은 이제 구간 합계가 아니라 일별 판매량의 중위값으로 들어오므로 일수로 나누지 않는다. */
@@ -210,7 +248,7 @@ export function computeShipTables(
     baseDate?: Date,
     /** 공장별 주간 캐파 상한 (사이드바 입력). enabled=false거나 없으면 기존과 같다. */
     capOptions?: { enabled: boolean; capacity: CapacityTable },
-): { table1: Ship1Row[]; table2: Ship2Row[]; capReport: CapReportRow[]; capSkippedByRebalance: boolean } {
+): { table1: Ship1Row[]; table2: Ship2Row[]; capReport: CapReportRow[]; capOverByRebalance: CapOverRow[] } {
     const table1: Ship1Row[] = [];
     const table2: Ship2Row[] = [];
     // table2와 같은 순서로 쌓는다 (runShipWeeks 결과를 table2[i]에 그대로 넣음).
@@ -218,6 +256,8 @@ export function computeShipTables(
 
     for (const r of rows) {
         if (isDrop(r.SKU)) continue;
+        // IsOn이 FALSE/KEEP인 SKU는 선적 계산에서 아예 뺀다 → 화면 목록·선적 요약·공장 캐파 합계에 안 들어간다.
+        if (!isSkuListed(r.SKU)) continue;
         const meta = skuMeta.get(r.SKU);
         const factory = meta?.Factory ?? "-";
         const producing = meta?.IsOn === "TRUE" ? "생산" : "-";
@@ -378,12 +418,14 @@ export function computeShipTables(
                 lowVolume: isLow,
                 capLabels: [],
                 capAdjusted: false,
+                wfMerged: null,
             });
         }
     }
 
-    // 재배분은 창고 사이로 다시 나누면서 주차 합계가 바뀌므로, 재배분이 켜져 있으면 캐파는 적용하지 않는다.
-    const capOn = !!capOptions?.enabled && !rebalance;
+    // 캐파로 먼저 줄이고, 그 결과를 재배분한다. 재배분은 SKU 4개 창고 총량을 보존하므로 공장 합계도 그대로다.
+    // (예외: Zero채움은 빈 창고에 물량을 새로 얹어서 총량이 늘 수 있음 → 아래에서 캐파 초과를 따로 알린다.)
+    const capOn = !!capOptions?.enabled;
     const { results, report } = runShipWeeks(shipCtxs, capOn ? capOptions!.capacity : null);
     results.forEach((res, i) => {
         const row = table2[i];
@@ -399,12 +441,31 @@ export function computeShipTables(
         }
     });
 
+    // 캐파 계산 뒤, 재배분 전에 WF로 합산한다. 합산 SKU는 재배분 대상에서도 뺀다(applyRebalance).
+    mergeShipToWf(table2);
+
+    const capOverByRebalance: CapOverRow[] = [];
     if (rebalance) {
         applyRebalance(table2, week1AllocMode, shipRatio84d);
+
+        // 재배분(Zero채움)으로 1주차 공장 합계가 캐파를 넘었는지. 캐파만으로도 이미 넘친 공장(④ 경고)은 빼고 본다.
+        if (capOn) {
+            const alreadyOver = new Set(report.filter(r => r.over && r.week === 1).map(r => r.factory));
+            const byFactory = new Map<string, number>();
+            for (const row of table2) byFactory.set(row.factory, (byFactory.get(row.factory) ?? 0) + row.shipQty);
+            for (const [factory, shipped] of byFactory) {
+                const cap = capOptions!.capacity[factory]?.[0];
+                if (cap == null || !Number.isFinite(cap) || alreadyOver.has(factory)) continue;
+                if (shipped > cap) capOverByRebalance.push({ factory, cap, shipped });
+            }
+        }
     }
 
-    return { table1, table2, capReport: report, capSkippedByRebalance: !!capOptions?.enabled && rebalance };
+    return { table1, table2, capReport: report, capOverByRebalance };
 }
+
+/** 재배분 뒤 1주차 공장 합계가 캐파를 넘은 공장 (Zero채움으로 물량이 늘어난 경우). */
+export type CapOverRow = { factory: string; cap: number; shipped: number };
 
 /** CA/TX/NJ/GA 4개 창고의 선적량을 SKU별로 Target/Actual Ratio 기준 재배분한다 (WF는 대상 아님, 그대로 유지). */
 function applyRebalance(
@@ -415,6 +476,8 @@ function applyRebalance(
     const bySku = new Map<string, Ship2Row[]>();
     for (const row of table2) {
         if (!RATIO_WAREHOUSES.includes(row.wh as RatioWh)) continue;
+        // WF 합산 SKU는 선적량이 전부 WF로 갔으므로 재배분하지 않는다.
+        if (isWfMergeSku(row.sku)) continue;
         const list = bySku.get(row.sku);
         if (list) list.push(row);
         else bySku.set(row.sku, [row]);

@@ -8,6 +8,7 @@ import DataTable, { type DataTableColumn } from "@/components/dataTable";
 import type { FilterState } from "@/components/sidebarFilters";
 import { medianTrend, type TrendMedianWindow } from "@/lib/calc/logicMode";
 import { useLang } from "@/lib/i18n";
+import { isSkuListed } from "@/lib/calc/skuRules";
 
 type MainSkuRecord = { SKU: string; IsOn: string; Factory: string };
 
@@ -89,7 +90,8 @@ export default function PoTable({ filters }: { filters: FilterState }) {
     const error = summaryQuery.error?.message ?? null;
 
     const displayRows = useMemo(() => {
-        let result = rows.map(row => toPoRow(row, trendMedians));
+        // IsOn이 FALSE/false/KEEP인 SKU는 목록에서 뺀다.
+        let result = rows.filter(row => isSkuListed(row.SKU)).map(row => toPoRow(row, trendMedians));
         if (filters.skuQuery) {
             const q = filters.skuQuery.toUpperCase();
             result = result.filter(r => r.sku.toUpperCase().includes(q));
