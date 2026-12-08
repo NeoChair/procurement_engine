@@ -124,6 +124,7 @@ function buildShip2Columns(
     t: (ko: string, en: string) => string,
     shipQtyFix: Map<string, number>,
     modelShare84d: ModelShare,
+    fixedKeys: Set<string>,
 ): DataTableColumn<Ship2Row>[] {
     function weekColumn(field: WeekField, label: string): DataTableColumn<Ship2Row> {
         return {
@@ -152,10 +153,10 @@ function buildShip2Columns(
         { key: "SKU",      label: "SKU",              align: "left",  getValue: r => r.sku },
         { key: "FACTORY",  label: t("제작공장", "Factory"),align: "left",  getValue: r => r.factory },
         { key: "WH",       label: t("창고", "Warehouse"),align: "left",  getValue: r => r.wh },
-        { key: "ACTUAL_RATIO", label: t("실출고 비율", "Actual Outbound Ratio"), align: "right", getValue: r => r.actualRatio ?? 0, render: r => pct(r.actualRatio) },
-        // 같은 창고·같은 모델(SKU 앞 3마디 + 마디 수) 안에서 이 컬러가 최근 84일 출고량의 몇 %인지. 창고마다 모델 합이 100%.
+        { key: "ACTUAL_RATIO", label: t("출고 비율(창고별)", "Outbound Ratio (by WH)"), align: "right", getValue: r => r.actualRatio ?? 0, render: r => pct(r.actualRatio) },
+        // 출고 비율(모델별): 같은 창고·같은 모델(SKU 앞 3마디 + 마디 수) 안에서 이 컬러가 최근 84일 출고량의 몇 %인지. 창고마다 모델 합이 100%.
         {
-            key: "MODEL_RATIO", label: t("모델별 비율", "Model Color Share"), align: "right",
+            key: "MODEL_RATIO", label: t("출고 비율(모델별)", "Outbound Ratio (by Model)"), align: "right",
             getValue: r => modelShare84d[r.sku]?.[r.wh as RatioWh] ?? 0,
             render: r => pct(modelShare84d[r.sku]?.[r.wh as RatioWh]),
         },
@@ -249,9 +250,14 @@ function buildShip2Columns(
 
     columns.push({
         // 기준판매량에 쓴 식: 7일 중앙값 0이라 평균값 식이 더 커서 쓴 행만 "평균", 나머지는 "중앙값".
+        // 선적량(보정)에서 장기 품절이라 실출고 기준치로 올린 행은 "평균 → 기준치"처럼 뒤에 붙인다(매뉴얼 행은 보정이 안 쓰이므로 제외).
         key: "BASE_RULE", label: t("기준", "Base"), align: "left",
-        getValue: r => r.avgWins ? t("평균", "Average") : t("중앙값", "Median"),
-        cellClassName: r => r.avgWins ? "!bg-[#e3f2fd] text-[#1565c0] font-semibold" : "bg-inherit",
+        getValue: r => {
+            const base = r.avgWins ? t("평균", "Average") : t("중앙값", "Median");
+            return fixedKeys.has(r.key) && r.manualDaily == null ? `${base} → ${t("기준치", "Baseline")}` : base;
+        },
+        cellClassName: r => fixedKeys.has(r.key) && r.manualDaily == null ? "!bg-[#e8f5e9] text-[#2e7d32] font-semibold"
+            : r.avgWins ? "!bg-[#e3f2fd] text-[#1565c0] font-semibold" : "bg-inherit",
     });
     columns.push({
         // 캐파로 1주차를 줄인 경우만: 줄인 보유 일수, 추세까지 줄였으면 추세 변화.
@@ -320,8 +326,14 @@ export default function ShipTable2({ filters }: { filters: FilterState }) {
             { enabled: true, capacity: filters.capacity });
         // 선적량(보정): 같은 조건에 컬러 보정 훅만 넣어 한 번 더 계산한다. 1일치는 장기 품절 컬러 창고만 바뀌고(BK 제외),
         // 캐파·재배분은 기존 규칙 그대로 전체에 적용된다(캐파가 넘치면 BK 포함 다 같이 줄어든다).
+        const fixHook = buildColorFixHook(colorFixBase);
+        const fixedKeys = new Set<string>(); // 기준판매량을 실출고 기준치로 올린 행 ("기준" 칸 표시용)
         const fixTables = computeShipTables(rows, skuMeta, filters.logicMode, filters.rebalance, filters.week1AllocMode, shipRatio84d, forecastMap, trendMediansByWh, baseDate,
-            { enabled: true, capacity: filters.capacity }, buildColorFixHook(colorFixBase));
+            { enabled: true, capacity: filters.capacity }, (sku, wh, baseDaily) => {
+                const v = fixHook(sku, wh, baseDaily);
+                if (v > baseDaily) fixedKeys.add(`${sku}__${wh}__t2`);
+                return v;
+            });
         const shipQtyFix = new Map(fixTables.table2.map(row => [row.key, row.shipQty]));
         // 창고별 FALSE 행도 숨기지 않고 선적량 0으로 보여준다(계산은 shipCalc에서 0 처리).
         // IsOn이 FALSE/false/KEEP인 SKU는 목록에서 뺀다.
@@ -330,12 +342,12 @@ export default function ShipTable2({ filters }: { filters: FilterState }) {
         // 계산모드/재배분과 무관하게 항상 같은 순서(SKU→창고)로 유지해야, 사용자가 컬럼 정렬 중일 때
         // 동점 행들의 순서가 계산모드 변경만으로 뒤섞이지 않는다. 선적량 큰 순 기본표시는 defaultSort로 처리.
         r = [...r].sort((a, b) => a.sku.localeCompare(b.sku) || a.wh.localeCompare(b.wh));
-        return { rows: r, capReport: tables.capReport, capOverByRebalance: tables.capOverByRebalance, shipQtyFix };
+        return { rows: r, capReport: tables.capReport, capOverByRebalance: tables.capOverByRebalance, shipQtyFix, fixedKeys };
     }, [rows, filters, shipRatio84d, colorFixBase, forecastMap, trendMediansByWh]);
 
     const columns = useMemo(
-        () => buildShip2Columns(filters.logicMode, filters.rebalance, overrides, handleEdit, t, displayRows.shipQtyFix, modelShare84d),
-        [filters.logicMode, filters.rebalance, overrides, t, displayRows.shipQtyFix, modelShare84d],
+        () => buildShip2Columns(filters.logicMode, filters.rebalance, overrides, handleEdit, t, displayRows.shipQtyFix, modelShare84d, displayRows.fixedKeys),
+        [filters.logicMode, filters.rebalance, overrides, t, displayRows.shipQtyFix, modelShare84d, displayRows.fixedKeys],
     );
 
     if (loading) return <div className="px-2 py-4 text-gray-500">{t("불러오는 중...", "Loading...")}</div>;
