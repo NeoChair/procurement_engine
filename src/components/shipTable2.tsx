@@ -10,6 +10,9 @@ import type { CapReportRow } from "@/lib/calc/capacity";
 import type { CapOverRow } from "@/lib/calc/shipCalc";
 import { useSalesSummary, useForecastMap, EMPTY_SUMMARY } from "@/lib/queries";
 import { isWhOn, isSkuListed } from "@/lib/calc/skuRules";
+import { buildColorFixHook, colorFixCapacity, colorFixSkus } from "@/lib/calc/colorFix";
+import type { ModelShare } from "@/lib/calc/modelShare";
+import type { RatioWh } from "@/lib/calc/rebalance";
 import { useLang } from "@/lib/i18n";
 
 type MainSkuRecord = { SKU: string; IsOn: string; Factory: string };
@@ -119,6 +122,8 @@ function buildShip2Columns(
     overrides: Record<string, RowOverride>,
     onEdit: (key: string, field: WeekField, value: number | null) => void,
     t: (ko: string, en: string) => string,
+    shipQtyFix: Map<string, number>,
+    modelShare84d: ModelShare,
 ): DataTableColumn<Ship2Row>[] {
     function weekColumn(field: WeekField, label: string): DataTableColumn<Ship2Row> {
         return {
@@ -138,74 +143,96 @@ function buildShip2Columns(
         };
     }
 
+    // xlsx 수식은 열 문자로 다른 컬럼을 참조한다. 컬럼을 추가해도 수식이 안 깨지도록 열 문자는 컬럼 key로 찾는다
+    // (아래 columns를 다 만든 뒤 colLetter를 채운다 — 수식은 다운로드할 때 불리므로 그때는 이미 채워져 있다).
+    const colLetter: Record<string, string> = {};
+    const c = (key: string, row: number) => `${colLetter[key]}${row}`;
+
     const columns: DataTableColumn<Ship2Row>[] = [
         { key: "SKU",      label: "SKU",              align: "left",  getValue: r => r.sku },
         { key: "FACTORY",  label: t("제작공장", "Factory"),align: "left",  getValue: r => r.factory },
         { key: "WH",       label: t("창고", "Warehouse"),align: "left",  getValue: r => r.wh },
         { key: "ACTUAL_RATIO", label: t("실출고 비율", "Actual Outbound Ratio"), align: "right", getValue: r => r.actualRatio ?? 0, render: r => pct(r.actualRatio) },
+        // 같은 창고·같은 모델(SKU 앞 3마디 + 마디 수) 안에서 이 컬러가 최근 84일 출고량의 몇 %인지. 창고마다 모델 합이 100%.
+        {
+            key: "MODEL_RATIO", label: t("모델별 비율", "Model Color Share"), align: "right",
+            getValue: r => modelShare84d[r.sku]?.[r.wh as RatioWh] ?? 0,
+            render: r => pct(modelShare84d[r.sku]?.[r.wh as RatioWh]),
+        },
         { key: "OH",       label: t("현재고", "On-Hand"),align: "right", getValue: r => r.oh ?? 0,        render: r => n(r.oh) },
         { key: "IT",       label: t("이동중재고", "In-Transit"),align: "right", getValue: r => r.it ?? 0,        render: r => n(r.it) },
         { key: "SP",       label: t("생산계획수량", "Stuffing Plan"),align: "right", getValue: r => r.shipPlan ?? 0,  render: r => n(r.shipPlan) },
         { key: "DAILY",    label: t("1일치 예상출고량", "Daily Forecast Outbound"),align: "right", getValue: r => r.manualDaily ?? r.daily ?? 0, render: r => nd(r.manualDaily ?? r.daily) },
         { key: "NEED28",   label: t("28일치 예상출고량", "28-Day Forecast Outbound"), align: "right", getValue: r => r.need28d ?? 0,   render: r => n(r.need28d) },
-        // J열: 리드타임 기간 동안 예상 소요량(엔진 predPeriod). 1주차 선적량과 엑셀 초기 예상재고가 모두 이 값을 쓴다.
+        // 리드타임 기간 동안 예상 소요량(엔진 predPeriod). 1주차 선적량과 엑셀 초기 예상재고가 모두 이 값을 쓴다.
         {
             key: "PRED_PERIOD", label: t("리드타임 소요량", "Lead-Time Demand"), align: "right",
             getValue: r => r.predPeriod ?? 0, render: r => n(r.predPeriod),
         },
-        // K열: 1주차 선적량 = MIN(MAX(0, 28일치 − (가용재고 − 리드타임 소요량)), 28일치).
+        // 1주차 선적량 = MIN(MAX(0, 28일치 − (가용재고 − 리드타임 소요량)), 28일치).
         // 재배분(Rebalance)이 켜져 있으면 재배분 결과라서 수식으로 재현할 수 없으므로 값 그대로 둔다.
         {
             ...weekColumn("shipQty", t("선적량", "Shipping Plan Qty")), key: "SHIP_QTY",
             getFormula: (r, row) => (rebalance || r.capAdjusted || computeEffective(r, overrides[r.key]).overridden.shipQty || !isWhOn(r.sku, r.wh) || r.wfMerged)
                 ? undefined
-                : `=ROUND(MIN(MAX(0,I${row}-((E${row}+F${row}+G${row})-J${row})),MAX(0,I${row})),0)`,
+                : `=ROUND(MIN(MAX(0,${c("NEED28", row)}-((${c("OH", row)}+${c("IT", row)}+${c("SP", row)})-${c("PRED_PERIOD", row)})),MAX(0,${c("NEED28", row)})),0)`,
+        },
+        // 1주차 선적량을 CHA 컬러 보정(장기 품절로 0 가까이 내려간 창고에 그 컬러의 실출고 기준치 바닥값)으로 다시 계산한 값.
+        // 선적량과 나란히 비교하려고 바로 옆에 둔다. 원래 선적량과 다르면 파랑(늘어남)/주황(줄어듦).
+        {
+            key: "SHIP_QTY_FIX", label: t("선적량(보정)", "Shipping Plan Qty (Color Fix)"), align: "right",
+            getValue: r => shipQtyFix.get(r.key) ?? r.shipQty,
+            render: r => n(shipQtyFix.get(r.key) ?? r.shipQty),
+            cellClassName: r => {
+                const v = shipQtyFix.get(r.key) ?? r.shipQty;
+                return v > r.shipQty ? "!bg-[#e3f2fd] text-[#1565c0] font-semibold" : v < r.shipQty ? "!bg-[#fff0e0] text-[#c2540a] font-semibold" : "bg-inherit";
+            },
         },
         // -- 아래 4개는 xlsx 다운로드에서 2~5주차 선적량을 살아있는 수식으로 재현하기 위한 도움 컬럼(화면엔 안 보임).
         // 숨김 컬럼끼리 나란히 붙으면 ExcelJS 저장 버그로 뒤엣것의 숨김이 풀리므로, 항상 보이는 week 컬럼을 사이에 둔다. --
         {
             key: "INIT_PROJ", label: t("초기 예상재고", "Initial Projected Stock"), hiddenInView: true,
             getValue: r => computeEffective(r, overrides[r.key]).proj[0],
-            getFormula: (_r, row) => `=MAX(0,(E${row}+F${row}+G${row})-J${row})`,
+            getFormula: (_r, row) => `=MAX(0,(${c("OH", row)}+${c("IT", row)}+${c("SP", row)})-${c("PRED_PERIOD", row)})`,
         },
         {
             ...weekColumn("week2", t("선적량 2주", "Shipping Plan Qty Week 2")), key: "WEEK2",
             getFormula: (r, row) => (r.capAdjusted || computeEffective(r, overrides[r.key]).overridden.week2 || !isWhOn(r.sku, r.wh) || r.wfMerged)
                 ? undefined
-                : `=ROUND(MIN(MAX(0,I${row}-(L${row}+K${row}-H${row}*7)),MAX(0,I${row})),0)`,
+                : `=ROUND(MIN(MAX(0,${c("NEED28", row)}-(${c("INIT_PROJ", row)}+${c("SHIP_QTY", row)}-${c("DAILY", row)}*7)),MAX(0,${c("NEED28", row)})),0)`,
         },
         {
             key: "PROJ_W2", label: t("2주차 이후 예상재고", "Projected Stock after Week 2"), hiddenInView: true,
             getValue: r => computeEffective(r, overrides[r.key]).proj[1],
-            getFormula: (_r, row) => `=MAX(0,L${row}+K${row}-H${row}*7)`,
+            getFormula: (_r, row) => `=MAX(0,${c("INIT_PROJ", row)}+${c("SHIP_QTY", row)}-${c("DAILY", row)}*7)`,
         },
         {
             ...weekColumn("week3", t("선적량 3주", "Shipping Plan Qty Week 3")), key: "WEEK3",
             getFormula: (r, row) => (r.capAdjusted || computeEffective(r, overrides[r.key]).overridden.week3 || !isWhOn(r.sku, r.wh) || r.wfMerged)
                 ? undefined
-                : `=ROUND(MIN(MAX(0,I${row}-(N${row}+M${row}-H${row}*7)),MAX(0,I${row})),0)`,
+                : `=ROUND(MIN(MAX(0,${c("NEED28", row)}-(${c("PROJ_W2", row)}+${c("WEEK2", row)}-${c("DAILY", row)}*7)),MAX(0,${c("NEED28", row)})),0)`,
         },
         {
             key: "PROJ_W3", label: t("3주차 이후 예상재고", "Projected Stock after Week 3"), hiddenInView: true,
             getValue: r => computeEffective(r, overrides[r.key]).proj[2],
-            getFormula: (_r, row) => `=MAX(0,N${row}+M${row}-H${row}*7)`,
+            getFormula: (_r, row) => `=MAX(0,${c("PROJ_W2", row)}+${c("WEEK2", row)}-${c("DAILY", row)}*7)`,
         },
         {
             ...weekColumn("week4", t("선적량 4주", "Shipping Plan Qty Week 4")), key: "WEEK4",
             getFormula: (r, row) => (r.capAdjusted || computeEffective(r, overrides[r.key]).overridden.week4 || !isWhOn(r.sku, r.wh) || r.wfMerged)
                 ? undefined
-                : `=ROUND(MIN(MAX(0,I${row}-(P${row}+O${row}-H${row}*7)),MAX(0,I${row})),0)`,
+                : `=ROUND(MIN(MAX(0,${c("NEED28", row)}-(${c("PROJ_W3", row)}+${c("WEEK3", row)}-${c("DAILY", row)}*7)),MAX(0,${c("NEED28", row)})),0)`,
         },
         {
             key: "PROJ_W4", label: t("4주차 이후 예상재고", "Projected Stock after Week 4"), hiddenInView: true,
             getValue: r => computeEffective(r, overrides[r.key]).proj[3],
-            getFormula: (_r, row) => `=MAX(0,P${row}+O${row}-H${row}*7)`,
+            getFormula: (_r, row) => `=MAX(0,${c("PROJ_W3", row)}+${c("WEEK3", row)}-${c("DAILY", row)}*7)`,
         },
         {
             ...weekColumn("week5", t("선적량 5주", "Shipping Plan Qty Week 5")), key: "WEEK5",
             getFormula: (r, row) => (r.capAdjusted || computeEffective(r, overrides[r.key]).overridden.week5 || !isWhOn(r.sku, r.wh) || r.wfMerged)
                 ? undefined
-                : `=ROUND(MIN(MAX(0,I${row}-(R${row}+Q${row}-H${row}*7)),MAX(0,I${row})),0)`,
+                : `=ROUND(MIN(MAX(0,${c("NEED28", row)}-(${c("PROJ_W4", row)}+${c("WEEK4", row)}-${c("DAILY", row)}*7)),MAX(0,${c("NEED28", row)})),0)`,
         },
         {
             // MAIN_SKU에서 이 창고가 FALSE인 행(선적량 0으로 막힌 행)은 재고 상태와 상관없이 Grey로 표시한다.
@@ -237,7 +264,15 @@ function buildShip2Columns(
         columns.push({ key: "MANUAL_FLAG", label: t("비고", "Note"), align: "left", getValue: r => r.manualDaily != null ? t("매뉴얼", "Manual") : "", render: r => r.manualDaily != null ? `ℹ️ ${t("매뉴얼", "Manual")}` : "" });
     }
 
+    columns.forEach((col, i) => { colLetter[col.key] = excelColLetter(i); });
     return columns;
+}
+
+/** 0부터 시작하는 컬럼 번호 → 엑셀 열 문자 (0 → A, 25 → Z, 26 → AA). */
+function excelColLetter(i: number): string {
+    let s = "";
+    for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+    return s;
 }
 
 function applyFilters<T extends { sku: string; factory: string; wh: string }>(
@@ -258,7 +293,7 @@ export default function ShipTable2({ filters }: { filters: FilterState }) {
     const { t } = useLang();
     const summaryQuery = useSalesSummary(filters.gathDe);
     const forecastMap = useForecastMap();
-    const { data: rows, shipRatio84d, trendMediansByWh } = summaryQuery.data ?? EMPTY_SUMMARY;
+    const { data: rows, shipRatio84d, colorFixBase, modelShare84d, trendMediansByWh } = summaryQuery.data ?? EMPTY_SUMMARY;
     const loading = summaryQuery.isPending;
     const error = summaryQuery.error?.message ?? null;
     // SKU+창고(row.key)별 사람이 직접 고친 선적량/2~5주차. 세션 임시 상태 — DB에는 저장하지 않는다.
@@ -280,8 +315,16 @@ export default function ShipTable2({ filters }: { filters: FilterState }) {
         const skuMeta = new Map<string, { Factory: string; IsOn: string }>(
             (mainSkuData as MainSkuRecord[]).map(r => [r.SKU, r])
         );
-        const tables = computeShipTables(rows, skuMeta, filters.logicMode, filters.rebalance, filters.week1AllocMode, shipRatio84d, forecastMap, trendMediansByWh, baseDateFromGathDe(filters.gathDe),
+        const baseDate = baseDateFromGathDe(filters.gathDe);
+        const tables = computeShipTables(rows, skuMeta, filters.logicMode, filters.rebalance, filters.week1AllocMode, shipRatio84d, forecastMap, trendMediansByWh, baseDate,
             { enabled: true, capacity: filters.capacity });
+        // 선적량(보정): 보정 대상 컬러 SKU만 훅을 넣어 다시 계산한다. BK와 나머지 SKU는 원래 선적량 그대로 두고(컬럼에서 원래 값으로 표시),
+        // 보정 컬러는 공장 캐파에서 그 고정분을 뺀 나머지 안에서만 깎인다. 재배분은 SKU 안에서만 돌므로 똑같이 적용된다.
+        const hook = buildColorFixHook(colorFixBase);
+        const fixSkus = colorFixSkus(tables.table2, hook);
+        const fixTables = computeShipTables(rows.filter(row => fixSkus.has(row.SKU)), skuMeta, filters.logicMode, filters.rebalance, filters.week1AllocMode, shipRatio84d, forecastMap, trendMediansByWh, baseDate,
+            { enabled: true, capacity: colorFixCapacity(tables.table2, filters.capacity, fixSkus) }, hook);
+        const shipQtyFix = new Map(fixTables.table2.map(row => [row.key, row.shipQty]));
         // 창고별 FALSE 행도 숨기지 않고 선적량 0으로 보여준다(계산은 shipCalc에서 0 처리).
         // IsOn이 FALSE/false/KEEP인 SKU는 목록에서 뺀다.
         let r = tables.table2.filter(row => isSkuListed(row.sku));
@@ -289,12 +332,12 @@ export default function ShipTable2({ filters }: { filters: FilterState }) {
         // 계산모드/재배분과 무관하게 항상 같은 순서(SKU→창고)로 유지해야, 사용자가 컬럼 정렬 중일 때
         // 동점 행들의 순서가 계산모드 변경만으로 뒤섞이지 않는다. 선적량 큰 순 기본표시는 defaultSort로 처리.
         r = [...r].sort((a, b) => a.sku.localeCompare(b.sku) || a.wh.localeCompare(b.wh));
-        return { rows: r, capReport: tables.capReport, capOverByRebalance: tables.capOverByRebalance };
-    }, [rows, filters, shipRatio84d, forecastMap, trendMediansByWh]);
+        return { rows: r, capReport: tables.capReport, capOverByRebalance: tables.capOverByRebalance, shipQtyFix };
+    }, [rows, filters, shipRatio84d, colorFixBase, forecastMap, trendMediansByWh]);
 
     const columns = useMemo(
-        () => buildShip2Columns(filters.logicMode, filters.rebalance, overrides, handleEdit, t),
-        [filters.logicMode, filters.rebalance, overrides, t],
+        () => buildShip2Columns(filters.logicMode, filters.rebalance, overrides, handleEdit, t, displayRows.shipQtyFix, modelShare84d),
+        [filters.logicMode, filters.rebalance, overrides, t, displayRows.shipQtyFix, modelShare84d],
     );
 
     if (loading) return <div className="px-2 py-4 text-gray-500">{t("불러오는 중...", "Loading...")}</div>;
