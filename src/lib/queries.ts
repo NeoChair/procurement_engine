@@ -22,7 +22,7 @@ export const queryKeys = {
 export type SalesSummaryData = {
     data: SummaryRow[];
     shipRatio84d: Record<string, ActualRatio>;
-    /** CHA 컬러 보정 바닥값(SKU → 창고 → 1일, 실출고 기준치 × 최근 추세). */
+    /** CHA 컬러 보정 바닥값(SKU → 창고 → 1일, 실출고 기준치). */
     colorFixBase: ColorFixBase;
     /** 모델별 비율(SKU → 창고 → 같은 모델 안 최근 84일 출고 비중). */
     modelShare84d: ModelShare;

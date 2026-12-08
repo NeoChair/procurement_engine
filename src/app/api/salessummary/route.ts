@@ -513,9 +513,9 @@ export async function GET(request: NextRequest) {
             const ratio = toRatio(sum);
             if (ratio) shipRatio84d[sku] = ratio;
 
-            // CHA 컬러 보정 바닥값(같은 clean day의 창고별 하루 평균 × 최근 추세) — 선적 Table 2 "선적량(보정)" 컬럼용.
+            // CHA 컬러 보정 바닥값(같은 clean day의 창고별 하루 평균 = 실출고 기준치) — 선적 Table 2 "선적량(보정)" 컬럼용.
             if (isColorFixSku(sku)) {
-                const base = computeColorFixBase(cleanDays, shipDailyBySku.get(sku), today);
+                const base = computeColorFixBase(cleanDays, shipDailyBySku.get(sku));
                 if (base) colorFixBase[sku] = base;
             }
         }
