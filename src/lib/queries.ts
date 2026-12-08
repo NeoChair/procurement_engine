@@ -10,6 +10,8 @@ import type { SummaryRow } from "@/app/api/salessummary/route";
 import type { ForecastRow } from "@/app/api/forecast/route";
 import type { ForecastMap, TrendMedianByWhMap } from "@/lib/calc/shipCalc";
 import type { ActualRatio } from "@/lib/calc/rebalance";
+import type { ColorFixBase } from "@/lib/calc/colorFix";
+import type { ModelShare } from "@/lib/calc/modelShare";
 import type { TrendMedianWindow } from "@/lib/calc/logicMode";
 
 export const queryKeys = {
@@ -20,6 +22,10 @@ export const queryKeys = {
 export type SalesSummaryData = {
     data: SummaryRow[];
     shipRatio84d: Record<string, ActualRatio>;
+    /** CHA 컬러 보정 바닥값(SKU → 창고 → 1일, 실출고 기준치 × 최근 추세). */
+    colorFixBase: ColorFixBase;
+    /** 모델별 비율(SKU → 창고 → 같은 모델 안 최근 84일 출고 비중). */
+    modelShare84d: ModelShare;
     trendMedians: Record<string, TrendMedianWindow>;
     trendMediansByWh: TrendMedianByWhMap;
     snapshotDate: string | null;
@@ -30,6 +36,8 @@ export type SalesSummaryData = {
 export const EMPTY_SUMMARY: SalesSummaryData = {
     data: [],
     shipRatio84d: {},
+    colorFixBase: {},
+    modelShare84d: {},
     trendMedians: {},
     trendMediansByWh: {},
     snapshotDate: null,
@@ -52,6 +60,8 @@ export function useSalesSummary(gathDe: string) {
             return {
                 data: json.data as SummaryRow[],
                 shipRatio84d: json.shipRatio84d ?? {},
+                colorFixBase: json.colorFixBase ?? {},
+                modelShare84d: json.modelShare84d ?? {},
                 trendMedians: json.trendMedians ?? {},
                 trendMediansByWh: json.trendMediansByWh ?? {},
                 snapshotDate: json.snapshotDate ?? null,

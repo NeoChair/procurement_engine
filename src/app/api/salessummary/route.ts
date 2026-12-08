@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import sql from "mssql";
 import { RATIO_WAREHOUSES, type RatioWh } from "@/lib/calc/rebalance";
 import { isHiddenSku } from "@/lib/calc/logicMode";
+import { computeColorFixBase, isColorFixSku, type ColorFixBase } from "@/lib/calc/colorFix";
+import { computeModelShare } from "@/lib/calc/modelShare";
 
 export interface SummaryRow {
     OWNR_ETP_CD: string;
@@ -455,6 +457,9 @@ export async function GET(request: NextRequest) {
             return { CA: q.CA / total, TX: q.TX / total, NJ: q.NJ / total, GA: q.GA / total };
         };
 
+        // 모델별 비율(같은 창고·같은 모델 안 SKU별 최근 84일 출고 비중) — 선적 Table 2 "모델별 비율" 컬럼용.
+        const modelShare84d = computeModelShare(whShipResult.recordset.filter((r) => !isHiddenSku(r.SKU)));
+
         // 기본값: 기존 84일 단순 비율 (clean day가 없는 SKU는 이 값을 그대로 쓴다)
         const shipRatio84d: Record<string, ShipRatio84d> = {};
         for (const r of whShipResult.recordset) {
@@ -491,6 +496,7 @@ export async function GET(request: NextRequest) {
             shipDailyBySku.get(r.SKU)!.set(r.D, r);
         }
 
+        const colorFixBase: ColorFixBase = {};
         for (const [sku, dayMap] of cleanBySku) {
             const cleanDays = [...dayMap.entries()]
                 .filter(([, ok]) => ok)
@@ -506,6 +512,12 @@ export async function GET(request: NextRequest) {
             }
             const ratio = toRatio(sum);
             if (ratio) shipRatio84d[sku] = ratio;
+
+            // CHA 컬러 보정 바닥값(같은 clean day의 창고별 하루 평균 × 최근 추세) — 선적 Table 2 "선적량(보정)" 컬럼용.
+            if (isColorFixSku(sku)) {
+                const base = computeColorFixBase(cleanDays, shipDailyBySku.get(sku), today);
+                if (base) colorFixBase[sku] = base;
+            }
         }
 
         //console.log(shipRatio84d);
@@ -555,6 +567,8 @@ export async function GET(request: NextRequest) {
             gathDe: rows.find((r) => r.GATH_DE)?.GATH_DE ?? null,
             refDate,
             shipRatio84d,
+            colorFixBase,
+            modelShare84d,
             trendMedians,
             trendMediansByWh,
         });
