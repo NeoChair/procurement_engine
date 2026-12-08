@@ -248,6 +248,8 @@ export function computeShipTables(
     baseDate?: Date,
     /** 공장별 주간 캐파 상한 (사이드바 입력). enabled=false거나 없으면 기존과 같다. */
     capOptions?: { enabled: boolean; capacity: CapacityTable },
+    /** 창고별 기준판매량(추세 곱하기 전)을 바꾸는 훅. 반환값이 그 창고의 기준판매량이 된다(컬러 보정용). 없으면 기존과 같다. */
+    baseDailyHook?: (sku: string, wh: WhKey, baseDaily: number) => number,
 ): { table1: Ship1Row[]; table2: Ship2Row[]; capReport: CapReportRow[]; capOverByRebalance: CapOverRow[] } {
     const table1: Ship1Row[] = [];
     const table2: Ship2Row[] = [];
@@ -292,7 +294,9 @@ export function computeShipTables(
             const medianDaily = newProductDaily(cy7, cy28, cy56);
             const avgDaily = newProductDaily(a7, a28, a56);
             const useAvgRule = cy7 === 0;
-            const baseDaily = useAvgRule ? Math.max(medianDaily, avgDaily) : medianDaily;
+            const baseDaily0 = useAvgRule ? Math.max(medianDaily, avgDaily) : medianDaily;
+            // 보정 훅은 추세를 곱하기 전에 넣는다 → 이후 추세·리드타임 소요량·캐파·재배분은 기존과 똑같이 돈다.
+            const baseDaily = baseDailyHook ? baseDailyHook(r.SKU, wh, baseDaily0) : baseDaily0;
             const avgWins = useAvgRule && avgDaily > medianDaily;
             // 제안 3: 평균 기준을 쓰는 창고(7일 중앙값 0) 중 56일 안에 판매가 있는 곳은 최소 50개 보유.
             // 판매가 아예 없는 창고까지 50개씩 보내지 않도록 baseDaily > 0 조건을 둔다.
