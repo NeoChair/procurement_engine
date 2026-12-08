@@ -7,8 +7,7 @@
 
 import { RATIO_WAREHOUSES, type RatioWh } from "@/lib/calc/rebalance";
 import { isWhOn } from "@/lib/calc/skuRules";
-import type { Ship2Row, WhKey } from "@/lib/calc/shipCalc";
-import type { CapacityTable } from "@/lib/calc/capacity";
+import type { WhKey } from "@/lib/calc/shipCalc";
 
 /** 이 값 미만인 창고 기준판매량만 보정한다(장기 품절로 0 가까이 내려간 창고). */
 export const COLOR_FIX_MAX_BASE = 1;
@@ -66,30 +65,4 @@ export function buildColorFixHook(colorFixBase: ColorFixBase): (sku: string, wh:
         const floor = colorFixBase[sku]?.[wh as RatioWh];
         return floor == null ? baseDaily : Math.max(baseDaily, floor);
     };
-}
-
-/** 훅이 실제로 값을 올리는 SKU(보정 대상). 기준판매량은 화면 "기준" 규칙과 같은 값으로 본다. */
-export function colorFixSkus(table2: Ship2Row[], hook: (sku: string, wh: WhKey, baseDaily: number) => number): Set<string> {
-    const out = new Set<string>();
-    for (const r of table2) {
-        const base = r.avgWins ? r.avgDaily : r.medianDaily;
-        if (hook(r.sku, r.wh, base) > base) out.add(r.sku);
-    }
-    return out;
-}
-
-/**
- * 보정 컬러만 다시 계산할 때 쓸 공장 캐파: 원래 캐파 − 보정 안 하는 SKU(BK 포함)의 원래 1주차 선적량 합.
- * BK와 나머지 SKU는 원래 선적량 그대로 두고, 보정 컬러는 남은 캐파 안에서만 깎이게 한다. 캐파는 1주차에만 걸린다.
- */
-export function colorFixCapacity(table2: Ship2Row[], capacity: CapacityTable, fixSkus: Set<string>): CapacityTable {
-    const fixed = new Map<string, number>();
-    for (const r of table2) if (!fixSkus.has(r.sku)) fixed.set(r.factory, (fixed.get(r.factory) ?? 0) + r.shipQty);
-    const out: CapacityTable = {};
-    for (const [factory, caps] of Object.entries(capacity)) {
-        const cap = caps?.[0];
-        if (cap == null || !Number.isFinite(cap)) continue;
-        out[factory] = [Math.max(0, cap - (fixed.get(factory) ?? 0))];
-    }
-    return out;
 }

@@ -10,7 +10,7 @@ import type { CapReportRow } from "@/lib/calc/capacity";
 import type { CapOverRow } from "@/lib/calc/shipCalc";
 import { useSalesSummary, useForecastMap, EMPTY_SUMMARY } from "@/lib/queries";
 import { isWhOn, isSkuListed } from "@/lib/calc/skuRules";
-import { buildColorFixHook, colorFixCapacity, colorFixSkus } from "@/lib/calc/colorFix";
+import { buildColorFixHook } from "@/lib/calc/colorFix";
 import type { ModelShare } from "@/lib/calc/modelShare";
 import type { RatioWh } from "@/lib/calc/rebalance";
 import { useLang } from "@/lib/i18n";
@@ -318,12 +318,10 @@ export default function ShipTable2({ filters }: { filters: FilterState }) {
         const baseDate = baseDateFromGathDe(filters.gathDe);
         const tables = computeShipTables(rows, skuMeta, filters.logicMode, filters.rebalance, filters.week1AllocMode, shipRatio84d, forecastMap, trendMediansByWh, baseDate,
             { enabled: true, capacity: filters.capacity });
-        // 선적량(보정): 보정 대상 컬러 SKU만 훅을 넣어 다시 계산한다. BK와 나머지 SKU는 원래 선적량 그대로 두고(컬럼에서 원래 값으로 표시),
-        // 보정 컬러는 공장 캐파에서 그 고정분을 뺀 나머지 안에서만 깎인다. 재배분은 SKU 안에서만 돌므로 똑같이 적용된다.
-        const hook = buildColorFixHook(colorFixBase);
-        const fixSkus = colorFixSkus(tables.table2, hook);
-        const fixTables = computeShipTables(rows.filter(row => fixSkus.has(row.SKU)), skuMeta, filters.logicMode, filters.rebalance, filters.week1AllocMode, shipRatio84d, forecastMap, trendMediansByWh, baseDate,
-            { enabled: true, capacity: colorFixCapacity(tables.table2, filters.capacity, fixSkus) }, hook);
+        // 선적량(보정): 같은 조건에 컬러 보정 훅만 넣어 한 번 더 계산한다. 1일치는 장기 품절 컬러 창고만 바뀌고(BK 제외),
+        // 캐파·재배분은 기존 규칙 그대로 전체에 적용된다(캐파가 넘치면 BK 포함 다 같이 줄어든다).
+        const fixTables = computeShipTables(rows, skuMeta, filters.logicMode, filters.rebalance, filters.week1AllocMode, shipRatio84d, forecastMap, trendMediansByWh, baseDate,
+            { enabled: true, capacity: filters.capacity }, buildColorFixHook(colorFixBase));
         const shipQtyFix = new Map(fixTables.table2.map(row => [row.key, row.shipQty]));
         // 창고별 FALSE 행도 숨기지 않고 선적량 0으로 보여준다(계산은 shipCalc에서 0 처리).
         // IsOn이 FALSE/false/KEEP인 SKU는 목록에서 뺀다.
