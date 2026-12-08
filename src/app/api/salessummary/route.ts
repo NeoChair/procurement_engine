@@ -498,12 +498,12 @@ export async function GET(request: NextRequest) {
 
         const colorFixBase: ColorFixBase = {};
         for (const [sku, dayMap] of cleanBySku) {
-            const cleanDays = [...dayMap.entries()]
+            const allCleanDays = [...dayMap.entries()]
                 .filter(([, ok]) => ok)
                 .map(([d]) => d)
                 .sort()
-                .reverse()
-                .slice(0, CLEAN_MAX_DAYS);
+                .reverse();
+            const cleanDays = allCleanDays.slice(0, CLEAN_MAX_DAYS);
             const sum = { CA: 0, TX: 0, NJ: 0, GA: 0 };
             for (const d of cleanDays) {
                 const o = shipDailyBySku.get(sku)?.get(d);
@@ -513,9 +513,9 @@ export async function GET(request: NextRequest) {
             const ratio = toRatio(sum);
             if (ratio) shipRatio84d[sku] = ratio;
 
-            // CHA 컬러 보정 바닥값(같은 clean day의 창고별 하루 평균 = 실출고 기준치) — 선적 Table 2 "선적량(보정)" 컬럼용.
+            // CHA 컬러 보정 바닥값(clean day의 창고별 하루 평균 = 실출고 기준치, 최근 180일 안 clean day만) — 선적 Table 2 "선적량(보정)" 컬럼용.
             if (isColorFixSku(sku)) {
-                const base = computeColorFixBase(cleanDays, shipDailyBySku.get(sku));
+                const base = computeColorFixBase(allCleanDays, shipDailyBySku.get(sku), today);
                 if (base) colorFixBase[sku] = base;
             }
         }
