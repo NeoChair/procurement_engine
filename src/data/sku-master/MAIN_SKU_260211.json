@@ -2868,7 +2868,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "TB-SN-13ST-BK",
@@ -2877,7 +2877,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "TB-SN-13ST-WH",
@@ -2886,7 +2886,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "TB-SN-16ST-SS",
@@ -2895,7 +2895,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "TB-SN-16ST-BK",
@@ -2904,7 +2904,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "TB-SN-16ST-WH",
@@ -2913,7 +2913,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "TB-SN-13SP-BK",
@@ -2922,7 +2922,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "TB-SN-13SP-BR",
@@ -2931,7 +2931,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "TB-SN-13SP-WH",
@@ -2940,7 +2940,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "TB-PD-13ST-SS",
@@ -2949,7 +2949,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "TB-PD-13ST-BK",
@@ -2958,7 +2958,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "TB-PD-13ST-WH",
@@ -2967,7 +2967,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "TB-PD-13ST-BR",
@@ -2976,7 +2976,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "TB-PD-13SP-BK",
@@ -2985,7 +2985,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "TB-PD-1P6ST-BK",
@@ -2994,7 +2994,7 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
   },
   {
     "SKU": "TB-PD-1P6ST-WH",
@@ -3003,6 +3003,60 @@
     "GA": "TRUE",
     "TX": "TRUE",
     "CA": "TRUE",
-    "NJ": "FALSE"
+    "NJ": "TRUE"
+  },
+  {
+    "SKU": "TB-PD-13ST-SV",
+    "IsOn": "TRUE",
+    "Factory": "CY",
+    "GA": "TRUE",
+    "TX": "TRUE",
+    "CA": "TRUE",
+    "NJ": "TRUE"
+  },
+  {
+    "SKU": "TB-PD-1P6ST-BR",
+    "IsOn": "TRUE",
+    "Factory": "CY",
+    "GA": "TRUE",
+    "TX": "TRUE",
+    "CA": "TRUE",
+    "NJ": "TRUE"
+  },
+  {
+    "SKU": "TB-PD-1P6ST-GR",
+    "IsOn": "TRUE",
+    "Factory": "CY",
+    "GA": "TRUE",
+    "TX": "TRUE",
+    "CA": "TRUE",
+    "NJ": "TRUE"
+  },
+  {
+    "SKU": "TB-PD-1P6ST-SV",
+    "IsOn": "TRUE",
+    "Factory": "CY",
+    "GA": "TRUE",
+    "TX": "TRUE",
+    "CA": "TRUE",
+    "NJ": "TRUE"
+  },
+  {
+    "SKU": "TB-SN-13ST-SV",
+    "IsOn": "TRUE",
+    "Factory": "CY",
+    "GA": "TRUE",
+    "TX": "TRUE",
+    "CA": "TRUE",
+    "NJ": "TRUE"
+  },
+  {
+    "SKU": "TB-SN-16ST-SV",
+    "IsOn": "TRUE",
+    "Factory": "CY",
+    "GA": "TRUE",
+    "TX": "TRUE",
+    "CA": "TRUE",
+    "NJ": "TRUE"
   }
 ]
