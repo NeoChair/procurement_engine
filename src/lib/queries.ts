@@ -5,9 +5,10 @@
 
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { salesSummaryUrl } from "@/lib/snapshot";
+import { salesSummaryUrl, poManageUrl } from "@/lib/snapshot";
 import type { SummaryRow } from "@/app/api/salessummary/route";
 import type { ForecastRow } from "@/app/api/forecast/route";
+import type { IntransitPoRow, PlanPoRow } from "@/app/api/pomanage/route";
 import type { ForecastMap, TrendMedianByWhMap } from "@/lib/calc/shipCalc";
 import type { ActualRatio } from "@/lib/calc/rebalance";
 import type { ColorFixBase } from "@/lib/calc/colorFix";
@@ -17,6 +18,7 @@ import type { TrendMedianWindow } from "@/lib/calc/logicMode";
 export const queryKeys = {
     salesSummary: (gathDe: string) => ["salessummary", gathDe] as const,
     forecast: ["forecast"] as const,
+    poManage: (gathDe: string) => ["pomanage", gathDe] as const,
 };
 
 export type SalesSummaryData = {
@@ -67,6 +69,17 @@ export function useSalesSummary(gathDe: string) {
                 snapshotDate: json.snapshotDate ?? null,
                 gathDe: json.gathDe ?? null,
             };
+        },
+    });
+}
+
+/** /api/pomanage (선택한 스냅샷의 이동중재고·선적계획 PO 라인). 발주량(보정)의 도착일에 쓴다. */
+export function usePoManage(gathDe: string) {
+    return useQuery({
+        queryKey: queryKeys.poManage(gathDe),
+        queryFn: async (): Promise<{ intransit: IntransitPoRow[]; plan: PlanPoRow[] }> => {
+            const json = await getJson(poManageUrl(gathDe), "PO 목록 조회 실패");
+            return { intransit: json.intransit ?? [], plan: json.plan ?? [] };
         },
     });
 }

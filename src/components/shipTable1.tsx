@@ -70,7 +70,7 @@ export default function ShipTable1({ filters }: { filters: FilterState }) {
             (mainSkuData as MainSkuRecord[]).map(r => [r.SKU, r])
         );
         const tables = computeShipTables(rows, skuMeta, filters.logicMode, undefined, undefined, undefined, undefined, trendMediansByWh);
-        // IsOn이 FALSE/false/KEEP인 SKU는 목록에서 뺀다.
+        // IsOn이 FALSE/false인 SKU는 목록에서 뺀다.
         return applyFilters(tables.table1.filter(r => isSkuListed(r.sku)), filters);
     }, [rows, filters, trendMediansByWh]);
 

@@ -7,7 +7,7 @@ import mainSkuData from "@/data/sku-master/MAIN_SKU_260211.json";
 
 type MainSkuRecord = { SKU: string; Factory: string };
 
-const PO_NEED_DAYS = 45;
+export const PO_NEED_DAYS = 45;
 export const PO_HORIZON_DAYS = 120;
 export const PO_HORIZON_DAYS_SHORT = 90;
 const SHORT_HORIZON_FACTORIES = new Set(["TYJ", "DMS"]);
@@ -20,6 +20,15 @@ const FACTORY_BY_SKU = new Map(
 export function poHorizonDays(sku: string): number {
     return SHORT_HORIZON_FACTORIES.has(FACTORY_BY_SKU.get(sku) ?? "") ? PO_HORIZON_DAYS_SHORT : PO_HORIZON_DAYS;
 }
+
+/** MAIN_SKU 제작공장 (없으면 "-"). */
+export function poFactoryOf(sku: string): string {
+    return FACTORY_BY_SKU.get(sku) ?? "-";
+}
+
+/** 공장 캐파로 줄이는 단계: 보유 일수(45일)에서 뺄 일수, 추세의 늘어난 부분에 곱할 비율(1=그대로, 0.5=절반, 0=추세 없음). */
+export type PoLevel = { daysCut: number; trendScale: number };
+export const PO_FULL_LEVEL: PoLevel = { daysCut: 0, trendScale: 1 };
 
 export type PoCalcRow = {
     key: string;
@@ -54,7 +63,10 @@ export function computePoCalc(
     trendMedians: Record<string, TrendMedianWindow> = {},
     /** 선택한 스냅샷 날짜(매뉴얼 예측 YM 기준일). 없으면 오늘 PST. */
     baseDate?: Date,
+    /** 공장 캐파로 줄인 단계. 없으면 기존과 같다. */
+    level: PoLevel = PO_FULL_LEVEL,
 ): PoCalcRow[] {
+    const needDays = PO_NEED_DAYS - level.daysCut;
     const result: PoCalcRow[] = [];
     const useManual = logicMode === "manual" || logicMode === "default_manual";
     for (const r of rows) {
@@ -109,7 +121,7 @@ export function computePoCalc(
         }
 
         function pushRow(keySuffix: string, wh: WhKey, oh: number, it: number, shipPlan: number, trendDaily: number, effectiveDaily: number, manualDaily: number | null, actualRatio: number | null, poPred120Override?: number) {
-            const need45d = effectiveDaily * PO_NEED_DAYS;
+            const need45d = effectiveDaily * needDays;
             const poPred120 = poPred120Override ?? (effectiveDaily * horizonDays);
             const projected120d = (oh + it + shipPlan) - poPred120;
             const rawPo = Math.max(0, need45d - projected120d);
@@ -169,7 +181,8 @@ export function computePoCalc(
             // 태운다: (추세idx - 추세(idx-1)) 차이가 0 이상(증가)인 첫 지점을 배수로 쓰되, 두 추세가 둘 다
             // 1 미만이면 그 pair는 건너뛴다. 못 찾으면 추세1 자체(1 이상일 때만), 그마저 없으면 1배.
             // 배수 범위: 어떤 경로로 구해지든 1배(하한) ~ 2배(TREND_MAX, 상한) 사이로 맞춘다.
-            const clampTrend = (t: number): number => Math.min(TREND_MAX, Math.max(1, t));
+            // 캐파 단계 ③④: 1배를 넘는 부분만 trendScale 만큼 남긴다.
+            const clampTrend = (t: number): number => 1 + (Math.min(TREND_MAX, Math.max(1, t)) - 1) * level.trendScale;
             const resolvedTermTrend = (idx: number): number => {
                 for (let j = idx; j >= 1; j--) {
                     if (ratios[j] < 1 && ratios[j - 1] < 1) continue;

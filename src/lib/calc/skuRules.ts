@@ -9,9 +9,9 @@ const WH_FLAGS = new Map<string, Record<string, string>>(
 );
 
 /** 발주·선적 Table 1/2 목록에서 숨길 IsOn 값(대소문자 무시). */
-const HIDDEN_IS_ON = new Set(["FALSE", "KEEP"]);
+const HIDDEN_IS_ON = new Set(["FALSE"]);  // KEEP 은 보임 (12-17 현경님)
 
-/** MAIN_SKU의 IsOn이 FALSE/KEEP(대소문자 무시)이면 false → 발주·선적 테이블 목록에서 빼고,
+/** MAIN_SKU의 IsOn이 FALSE(대소문자 무시)이면 false → 발주·선적 테이블 목록에서 빼고,
  *  선적 계산(computeShipTables)에서도 빼서 공장 캐파 합계에 안 들어가게 한다.
  *  마스터에 없는 SKU는 기존처럼 보여준다(true). */
 export function isSkuListed(sku: string): boolean {
