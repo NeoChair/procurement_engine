@@ -38,8 +38,8 @@ function buildColumns(logicMode: FilterState["logicMode"], t: T): DataTableColum
         { key: "OH",      label: t("현재고", "On-Hand"),align: "right", getValue: r => r.oh ?? 0,       render: r => n(r.oh) },
         { key: "IT",      label: t("이동중재고", "In-Transit"),align: "right", getValue: r => r.it ?? 0,       render: r => n(r.it) },
         { key: "SP",      label: t("생산계획", "Stuffing Plan"),align: "right", getValue: r => r.shipPlan ?? 0, render: r => n(r.shipPlan) },
-        { key: "DAILY",   label: t("120일 이후 예상 판매량 (TYJ·DMS 90일)", "Daily Forecast Sales after 120 Days (TYJ·DMS: 90 Days)"), align: "right", getValue: r => r.manualDaily ?? r.daily ?? 0, render: r => n(r.manualDaily ?? r.daily) },
-        { key: "PRED120", label: t("120일치 예상판매량 (TYJ·DMS 90일)", "120-Day Forecast Sales (TYJ·DMS: 90 Days)"), align: "right", getValue: r => r.poPred120 ?? 0, render: r => n(r.poPred120) },
+        { key: "DAILY",   label: t("120일 이후 예상 판매량", "Daily Forecast Sales after 120 Days"), align: "right", getValue: r => r.manualDaily ?? r.daily ?? 0, render: r => n(r.manualDaily ?? r.daily) },
+        { key: "PRED120", label: t("120일치 예상판매량", "120-Day Forecast Sales"), align: "right", getValue: r => r.poPred120 ?? 0, render: r => n(r.poPred120) },
         // 보정 칸: 창고별로 하루씩 굴림, 도착일·재고 0 바닥 (poFix.ts 주석)
         {
             key: "PRED120_FIX", label: t("예상판매량 (0 제외)", "Forecast Sales (Excl. Stock-out)"), align: "right",
