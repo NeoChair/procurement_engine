@@ -255,7 +255,7 @@ export function computePoPlan(args: {
 }): { rows: PoPlanRow[]; report: PoCapReportRow[]; reportFix: PoCapReportRow[] } {
     const { rows, logicMode, shipRatio84d, forecastMap, trendMedians, trendMediansByWh, baseDate, capacity, arrivals, t } = args;
 
-    // 엔진 발주량: 단계마다 한 번씩 계산해 둔다 (IsOn FALSE/KEEP 은 뺌)
+    // 엔진 발주량: 단계마다 한 번씩 계산해 둔다 (IsOn FALSE 는 뺌)
     const engineByLevel = new Map<PoLevel, Map<string, PoCalcRowAgg>>();
     const engineAt = (lv: PoLevel) => {
         let m = engineByLevel.get(lv);

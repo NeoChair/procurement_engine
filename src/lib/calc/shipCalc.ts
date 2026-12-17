@@ -258,7 +258,7 @@ export function computeShipTables(
 
     for (const r of rows) {
         if (isDrop(r.SKU)) continue;
-        // IsOn이 FALSE/KEEP인 SKU는 선적 계산에서 아예 뺀다 → 화면 목록·선적 요약·공장 캐파 합계에 안 들어간다.
+        // IsOn이 FALSE인 SKU는 선적 계산에서 아예 뺀다 → 화면 목록·선적 요약·공장 캐파 합계에 안 들어간다.
         if (!isSkuListed(r.SKU)) continue;
         const meta = skuMeta.get(r.SKU);
         const factory = meta?.Factory ?? "-";

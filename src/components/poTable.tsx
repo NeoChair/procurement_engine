@@ -90,7 +90,7 @@ export default function PoTable({ filters }: { filters: FilterState }) {
     const error = summaryQuery.error?.message ?? null;
 
     const displayRows = useMemo(() => {
-        // IsOn이 FALSE/false/KEEP인 SKU는 목록에서 뺀다.
+        // IsOn이 FALSE/false인 SKU는 목록에서 뺀다.
         let result = rows.filter(row => isSkuListed(row.SKU)).map(row => toPoRow(row, trendMedians));
         if (filters.skuQuery) {
             const q = filters.skuQuery.toUpperCase();

@@ -336,7 +336,7 @@ export default function ShipTable2({ filters }: { filters: FilterState }) {
             });
         const shipQtyFix = new Map(fixTables.table2.map(row => [row.key, row.shipQty]));
         // 창고별 FALSE 행도 숨기지 않고 선적량 0으로 보여준다(계산은 shipCalc에서 0 처리).
-        // IsOn이 FALSE/false/KEEP인 SKU는 목록에서 뺀다.
+        // IsOn이 FALSE/false인 SKU는 목록에서 뺀다.
         let r = tables.table2.filter(row => isSkuListed(row.sku));
         r = applyFilters(r, filters);
         // 계산모드/재배분과 무관하게 항상 같은 순서(SKU→창고)로 유지해야, 사용자가 컬럼 정렬 중일 때
