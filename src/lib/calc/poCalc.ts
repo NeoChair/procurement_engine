@@ -3,6 +3,7 @@ import type { SummaryRow } from "@/app/api/salessummary/route";
 import { weightedGrowthFactor, newProductDaily, isNewProduct, isDrop, medianTrend, type LogicMode, type TrendMedianWindow } from "./logicMode";
 import { WH_GROUPS, type WhKey, manualTargetYm, type ForecastMap, TREND_MAX } from "./shipCalc";
 import { RATIO_WAREHOUSES, type RatioWh, type ActualRatio } from "./rebalance";
+import { isZeroSku } from "./skuRules";
 import mainSkuData from "@/data/sku-master/MAIN_SKU_260211.json";
 
 type MainSkuRecord = { SKU: string; Factory: string };
@@ -37,6 +38,8 @@ export type PoCalcRow = {
     oh: number;
     it: number;
     shipPlan: number;
+    /** 발주 잔량 (SKU 전체 줄에만, 창고별 줄은 0) */
+    poBal: number;
     daily: number;
     /** Manual 계산모드에서 매뉴얼 예측치 기반으로 환산한 일 예상판매량. 매뉴얼 데이터가 없으면 null(daily로 폴백). */
     manualDaily: number | null;
@@ -65,6 +68,9 @@ export function computePoCalc(
     baseDate?: Date,
     /** 공장 캐파로 줄인 단계. 없으면 기존과 같다. */
     level: PoLevel = PO_FULL_LEVEL,
+    /** SKU 별 발주 잔량 (/api/pobal). 가용 = 현재고 + 이동 + 선적계획 + 발주 잔량 (12-17 현경님).
+     *  SKU 전체로 계산하는 매뉴얼·default_manual 줄에만 더한다(창고별 로직모드는 잔량을 창고에 못 나눠 안 더함). */
+    poBal: Record<string, number> = {},
 ): PoCalcRow[] {
     const needDays = PO_NEED_DAYS - level.daysCut;
     const result: PoCalcRow[] = [];
@@ -120,14 +126,14 @@ export function computePoCalc(
             perWh[wh] = { oh, it, shipPlan, daily, actualRatio };
         }
 
-        function pushRow(keySuffix: string, wh: WhKey, oh: number, it: number, shipPlan: number, trendDaily: number, effectiveDaily: number, manualDaily: number | null, actualRatio: number | null, poPred120Override?: number) {
+        function pushRow(keySuffix: string, wh: WhKey, oh: number, it: number, shipPlan: number, trendDaily: number, effectiveDaily: number, manualDaily: number | null, actualRatio: number | null, poPred120Override?: number, bal = 0) {
             const need45d = effectiveDaily * needDays;
             const poPred120 = poPred120Override ?? (effectiveDaily * horizonDays);
-            const projected120d = (oh + it + shipPlan) - poPred120;
+            const projected120d = (oh + it + shipPlan + bal) - poPred120;
             const rawPo = Math.max(0, need45d - projected120d);
 
-            // Manual 포함 전체 캡 적용
-            const finalPoQty = Math.round(Math.min(rawPo, Math.max(0, need45d)));
+            // Manual 포함 전체 캡 적용. MAT-ME-BA 는 무조건 0 (isZeroSku)
+            const finalPoQty = isZeroSku(r.SKU) ? 0 : Math.round(Math.min(rawPo, Math.max(0, need45d)));
 
             result.push({
                 key: `${r.SKU}__${keySuffix}`,
@@ -136,6 +142,7 @@ export function computePoCalc(
                 oh: Math.round(oh),
                 it: Math.round(it),
                 shipPlan: Math.round(shipPlan),
+                poBal: Math.round(bal),
                 daily: Math.round(trendDaily * 100) / 100,
                 manualDaily: manualDaily == null ? null : Math.round(manualDaily * 100) / 100,
                 actualRatio,
@@ -156,7 +163,7 @@ export function computePoCalc(
                 spSum += perWh[wh].shipPlan;
                 trendDailySum += perWh[wh].daily;
             }
-            pushRow("ALL", "CA", ohSum, itSum, spSum, trendDailySum, skuManualDaily, skuManualDaily, null);
+            pushRow("ALL", "CA", ohSum, itSum, spSum, trendDailySum, skuManualDaily, skuManualDaily, null, undefined, poBal[r.SKU] ?? 0);
         } else if (logicMode === "default_manual") {
             // 매뉴얼 예측치가 없는 SKU: 전 창고(WF 포함) 실측치를 합쳐서 SKU 전체 기준 하나로 계산한다.
             // 일 예상판매량 자체(0.7/0.2/0.1 가중 7·28·56일 판매량)는 그대로 두고, 여기 곱해지는 "추세"만
@@ -199,7 +206,7 @@ export function computePoCalc(
             // 배수를 곱한다. 120일이면 idx 4(120~150일) = medianTrend의 최종 추세와 같고, 90일이면 idx 3(90~120일).
             const effectiveDaily = baseDaily * resolvedTermTrend(termCount);
 
-            pushRow("ALL", "CA", ohSum, itSum, spSum, effectiveDaily, effectiveDaily, null, null, poPred120);
+            pushRow("ALL", "CA", ohSum, itSum, spSum, effectiveDaily, effectiveDaily, null, null, poPred120, poBal[r.SKU] ?? 0);
         } else {
             for (const wh of RATIO_WAREHOUSES) {
                 const p = perWh[wh];
@@ -221,6 +228,7 @@ export type PoCalcRowAgg = {
     oh: number;
     it: number;
     shipPlan: number;
+    poBal: number;
     daily: number;
     manualDaily: number | null;
     poPred120: number;
@@ -236,7 +244,7 @@ export function aggregatePoBySku(rows: PoCalcRow[]): PoCalcRowAgg[] {
     for (const r of rows) {
         const cur = map.get(r.sku) ?? {
             sku: r.sku,
-            oh: 0, it: 0, shipPlan: 0, daily: 0, manualDaily: null,
+            oh: 0, it: 0, shipPlan: 0, poBal: 0, daily: 0, manualDaily: null,
             poPred120: 0, need45d: 0, projected120d: 0, finalPoQty: 0,
             usingManual: false,
         };
@@ -244,6 +252,7 @@ export function aggregatePoBySku(rows: PoCalcRow[]): PoCalcRowAgg[] {
         cur.oh += r.oh;
         cur.it += r.it;
         cur.shipPlan += r.shipPlan;
+        cur.poBal += r.poBal;
         cur.daily += r.daily;
         cur.poPred120 += r.poPred120;
         cur.need45d += r.need45d;

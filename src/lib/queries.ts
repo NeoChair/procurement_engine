@@ -5,10 +5,11 @@
 
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { salesSummaryUrl, poManageUrl } from "@/lib/snapshot";
+import { salesSummaryUrl, poManageUrl, poBalUrl } from "@/lib/snapshot";
 import type { SummaryRow } from "@/app/api/salessummary/route";
 import type { ForecastRow } from "@/app/api/forecast/route";
 import type { IntransitPoRow, PlanPoRow } from "@/app/api/pomanage/route";
+import type { PoBalRow } from "@/app/api/pobal/route";
 import type { ForecastMap, TrendMedianByWhMap } from "@/lib/calc/shipCalc";
 import type { ActualRatio } from "@/lib/calc/rebalance";
 import type { ColorFixBase } from "@/lib/calc/colorFix";
@@ -19,6 +20,7 @@ export const queryKeys = {
     salesSummary: (gathDe: string) => ["salessummary", gathDe] as const,
     forecast: ["forecast"] as const,
     poManage: (gathDe: string) => ["pomanage", gathDe] as const,
+    poBal: (gathDe: string) => ["pobal", gathDe] as const,
 };
 
 export type SalesSummaryData = {
@@ -80,6 +82,17 @@ export function usePoManage(gathDe: string) {
         queryFn: async (): Promise<{ intransit: IntransitPoRow[]; plan: PlanPoRow[] }> => {
             const json = await getJson(poManageUrl(gathDe), "PO 목록 조회 실패");
             return { intransit: json.intransit ?? [], plan: json.plan ?? [] };
+        },
+    });
+}
+
+/** /api/pobal (선택한 스냅샷의 SKU 별 발주 잔량 = MAX(0, 발주 − 이동중 − 선적계획)). 발주 가용에 더한다. */
+export function usePoBal(gathDe: string) {
+    return useQuery({
+        queryKey: queryKeys.poBal(gathDe),
+        queryFn: async (): Promise<Record<string, number>> => {
+            const rows = (await getJson(poBalUrl(gathDe), "발주 잔량 조회 실패")).data as PoBalRow[];
+            return Object.fromEntries(rows.map(r => [r.SKU, Math.max(0, r.ORD - r.IT - r.PL)]));
         },
     });
 }
