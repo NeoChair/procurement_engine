@@ -19,9 +19,16 @@ export function isSkuListed(sku: string): boolean {
     return isOn == null || !HIDDEN_IS_ON.has(isOn.trim().toUpperCase());
 }
 
+/** 목록엔 보이지만 선적·발주는 무조건 0, Status Grey (12-17 현경님: MAT-ME-BA, IsOn KEEP).
+ *  모든 창고 OFF 로 본다 — mai.neochair.com/procu · HGDW engine.py ZERO_SKU_PREFIXES 와 같음. */
+export function isZeroSku(sku: string): boolean {
+    return sku.startsWith("MAT-ME-BA");
+}
+
 /** MAIN_SKU에서 해당 SKU의 그 창고 값이 "TRUE"일 때만 true.
- *  마스터에 없는 SKU, 창고별 컬럼이 없는 창고(WF 등)는 기존처럼 그대로 보여준다(true). */
+ *  마스터에 없는 SKU, 창고별 컬럼이 없는 창고(WF 등)는 기존처럼 그대로 보여준다(true). isZeroSku 는 모든 창고 false. */
 export function isWhOn(sku: string, wh: string): boolean {
+    if (isZeroSku(sku)) return false;
     const rec = WH_FLAGS.get(sku);
     if (!rec || !WH_FLAG_COLUMNS.has(wh) || rec[wh] === undefined) return true;
     return rec[wh].trim().toUpperCase() === "TRUE";

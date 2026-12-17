@@ -13,6 +13,11 @@
 //   넘치면 공장마다 ① 보유 45일 → 23일 하루씩 ② 추세 ½ ③ 추세 없음 순서로 줄이고, 캐파 안에 들어오는 단계에서 멈춘다.
 // 2·3개월 = 앞 달 예상재고 + 앞 달 발주 − 30일 판매, 45일치 필요재고에서 모자란 만큼 (선적 2~5주차와 같은 식).
 //   캐파도 달마다 같은 값으로 걸고, 넘치면 1개월과 같은 순서로 줄인다(12-17 현경님). 앞 달은 줄인 값을 이어받는다.
+//
+// 발주 잔량 (12-17 현경님, /api/pobal): 가용 = 현재고 + 이동 + 선적계획 + 발주 잔량. 엔진은 가용에, 보정은 도착 날짜가 없어
+//   굴리지 않고 기간 끝 재고에 더한다(120일 안에는 실린다고 봄).
+// 발주 = 보정만 (12-17 현경님: 엔진은 추세를 1~2 로 잘라 연말 판매를 4월까지 끌고 감). 발주량·요약·2·3개월 = 보정, 보정 못 하면 엔진.
+// MAT-ME-BA (isZeroSku) 는 발주량 0.
 
 import type { SummaryRow } from "@/app/api/salessummary/route";
 import type { IntransitPoRow, PlanPoRow } from "@/app/api/pomanage/route";
@@ -20,7 +25,7 @@ import { newProductDaily, medianTrend, type LogicMode, type TrendMedianWindow } 
 import { WH_GROUPS, type WhKey, type ForecastMap, type TrendMedianByWhMap, TREND_MAX, getManualReferenceDate, manualTargetYm } from "./shipCalc";
 import { RATIO_WAREHOUSES, type RatioWh, type ActualRatio } from "./rebalance";
 import { computePoCalc, aggregatePoBySku, poHorizonDays, poFactoryOf, PO_NEED_DAYS, PO_FULL_LEVEL, type PoLevel, type PoCalcRowAgg } from "./poCalc";
-import { isSkuListed } from "./skuRules";
+import { isSkuListed, isZeroSku } from "./skuRules";
 import type { CapacityTable } from "./capacity";
 
 const MIN_NEED_DAYS = 23;
@@ -168,14 +173,16 @@ export type PoFix = {
     none: boolean;
 };
 
-function fixAt(o: RollResult, lv: PoLevel): { sold: number; end: number; need: number; order: number } {
+/** bal = 발주 잔량 (도착 날짜가 없어 끝 재고에만 더함), zero = MAT-ME-BA (발주 0) */
+function fixAt(o: RollResult, lv: PoLevel, bal: number, zero: boolean): { sold: number; end: number; need: number; order: number } {
     let need = 0;
     for (let i = 0; i < poLevelDays(lv); i++) need += o.after[i];
+    const end = o.end + bal;
     return {
         sold: Math.round(o.sold),
-        end: Math.round(o.end),
+        end: Math.round(end),
         need: Math.round(need),
-        order: Math.round(Math.min(Math.max(0, need - o.end), Math.max(0, need))),
+        order: zero ? 0 : Math.round(Math.min(Math.max(0, need - end), Math.max(0, need))),
     };
 }
 
@@ -238,6 +245,8 @@ export type PoPlanRow = PoCalcRowAgg & {
     month2: number;
     month3: number;
     fix: PoFix;
+    /** 발주량 = 보정 (보정 못 하면 엔진). 요약·정렬에 씀 */
+    poQty: number;
 };
 
 export function computePoPlan(args: {
@@ -251,16 +260,18 @@ export function computePoPlan(args: {
     capacity: CapacityTable;
     /** PO 목록에서 만든 도착일. null 이면 보정 없이 엔진 값. */
     arrivals: ArrivalMap | null;
+    /** SKU 별 발주 잔량 (/api/pobal). 못 불러오면 {} */
+    poBal: Record<string, number>;
     t: (ko: string, en: string) => string;
 }): { rows: PoPlanRow[]; report: PoCapReportRow[]; reportFix: PoCapReportRow[] } {
-    const { rows, logicMode, shipRatio84d, forecastMap, trendMedians, trendMediansByWh, baseDate, capacity, arrivals, t } = args;
+    const { rows, logicMode, shipRatio84d, forecastMap, trendMedians, trendMediansByWh, baseDate, capacity, arrivals, poBal, t } = args;
 
     // 엔진 발주량: 단계마다 한 번씩 계산해 둔다 (IsOn FALSE 는 뺌)
     const engineByLevel = new Map<PoLevel, Map<string, PoCalcRowAgg>>();
     const engineAt = (lv: PoLevel) => {
         let m = engineByLevel.get(lv);
         if (!m) {
-            const calc = computePoCalc(rows, logicMode, shipRatio84d, forecastMap, trendMedians, baseDate, lv).filter(r => isSkuListed(r.sku));
+            const calc = computePoCalc(rows, logicMode, shipRatio84d, forecastMap, trendMedians, baseDate, lv, poBal).filter(r => isSkuListed(r.sku));
             m = new Map(aggregatePoBySku(calc).map(r => [r.sku, r]));
             engineByLevel.set(lv, m);
         }
@@ -285,17 +296,20 @@ export function computePoPlan(args: {
         }
         return o;
     };
-    const fixed = arrivals ? fitCapacity(skus, capacity, (sku, lv) => fixAt(rollAt(sku, lv.trendScale), lv).order) : null;
+    const fixOf = (sku: string, lv: PoLevel) => fixAt(rollAt(sku, lv.trendScale), lv, poBal[sku] ?? 0, isZeroSku(sku));
+    const fixed = arrivals ? fitCapacity(skus, capacity, (sku, lv) => fixOf(sku, lv).order) : null;
 
     // 2·3개월: 앞 달(줄인 값)을 이어받고, 달마다 캐파를 다시 맞춘다. 30일 판매·필요재고는 그 달 단계 값으로.
+    //   보정에서 이어감 (1개월 보정 끝 재고 + 보정 발주량, 필요재고도 보정). 보정 못 하면 엔진.
     const state = new Map(skus.map(sku => {
+        if (fixed) { const f = fixOf(sku, fixed.levelOf.get(sku) ?? PO_FULL_LEVEL); return [sku, { projected: Math.max(0, f.end), order: f.order }]; }
         const c = engineAt(eng.levelOf.get(sku) ?? PO_FULL_LEVEL).get(sku)!;
         return [sku, { projected: Math.max(0, c.projected120d), order: c.finalPoQty }];
     }));
     const monthAt = (sku: string, lv: PoLevel) => {
-        const st = state.get(sku)!, need = engineAt(lv).get(sku)!.need45d, daily = need / poLevelDays(lv);
+        const st = state.get(sku)!, need = fixed ? fixOf(sku, lv).need : engineAt(lv).get(sku)!.need45d, daily = need / poLevelDays(lv);
         const projected = st.projected + st.order - daily * 30;
-        return { projected, order: Math.round(Math.min(Math.max(0, need - projected), Math.max(0, need))) };
+        return { projected, order: isZeroSku(sku) ? 0 : Math.round(Math.min(Math.max(0, need - projected), Math.max(0, need))) };
     };
     const months = new Map(skus.map(sku => [sku, { orders: [0, 0], labels: ["", ""] as [string, string] }]));
     for (let k = 0; k < 2; k++) {
@@ -324,12 +338,14 @@ export function computePoPlan(args: {
             monthLabels: months.get(sku)!.labels,
             month2: months.get(sku)!.orders[0],
             month3: months.get(sku)!.orders[1],
-            fix: { sold: cut.poPred120, end: Math.max(0, cut.projected120d), need: cut.need45d, order: cut.finalPoQty, label: "", none: true },
+            fix: { sold: cut.poPred120, end: Math.max(0, cut.projected120d), need: cut.need45d, order: cut.finalPoQty, label: poLevelLabel(lv, t), none: true },
+            poQty: cut.finalPoQty,
         };
 
         if (fixed) {
             const flv = fixed.levelOf.get(sku) ?? PO_FULL_LEVEL;
-            row.fix = { ...fixAt(rollAt(sku, flv.trendScale), flv), label: poLevelLabel(flv, t), none: false };
+            row.fix = { ...fixOf(sku, flv), label: poLevelLabel(flv, t), none: false };
+            row.poQty = row.fix.order;
         }
         return row;
     });

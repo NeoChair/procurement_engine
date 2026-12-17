@@ -3,9 +3,10 @@
 import { useEffect, useMemo } from "react";
 import { baseDateFromGathDe } from "@/lib/snapshot";
 import { computePoCalc } from "@/lib/calc/poCalc";
+import { buildArrivals, computePoPlan } from "@/lib/calc/poFix";
 import { computeShipSummary } from "@/lib/calc/shipSummary";
 import type { FilterState } from "@/components/sidebarFilters";
-import { useSalesSummary, useForecastMap, EMPTY_SUMMARY } from "@/lib/queries";
+import { useSalesSummary, useForecastMap, usePoManage, usePoBal, EMPTY_SUMMARY } from "@/lib/queries";
 import mainSkuData from "@/data/sku-master/MAIN_SKU_260211.json";
 import { useLang } from "@/lib/i18n";
 
@@ -25,7 +26,9 @@ export default function SummaryBoard({
     const summaryQuery = useSalesSummary(filters.gathDe);
     const forecastMap = useForecastMap();
     const { data: rows, shipRatio84d, trendMedians, trendMediansByWh } = summaryQuery.data ?? EMPTY_SUMMARY;
-    const loading = summaryQuery.isPending;
+    const poManageQuery = usePoManage(filters.gathDe);
+    const poBalQuery = usePoBal(filters.gathDe);
+    const loading = summaryQuery.isPending || (activeTab === "po" && poBalQuery.isPending);
     const { t } = useLang();
 
     useEffect(() => {
@@ -33,30 +36,34 @@ export default function SummaryBoard({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [summaryQuery.data]);
 
+    // 발주 = 보정만 (12-17 현경님): 발주 Table 2 의 발주량 (보정)(캐파·발주 잔량 반영)으로 셈
     const poSummary = useMemo(() => {
-        let calc = computePoCalc(rows, filters.logicMode, shipRatio84d, forecastMap, trendMedians, baseDateFromGathDe(filters.gathDe));
+        const baseDate = baseDateFromGathDe(filters.gathDe);
+        const d = poManageQuery.data;
+        let plan = computePoPlan({
+            rows, logicMode: filters.logicMode, shipRatio84d, forecastMap, trendMedians, trendMediansByWh, baseDate,
+            capacity: filters.capacity, arrivals: d ? buildArrivals(d.intransit, d.plan, baseDate) : null, poBal: poBalQuery.data ?? {}, t,
+        }).rows;
 
         if (filters.skuQuery) {
             const q = filters.skuQuery.toUpperCase();
-            calc = calc.filter(r => r.sku.toUpperCase().includes(q));
+            plan = plan.filter(r => r.sku.toUpperCase().includes(q));
         }
         if (filters.factory.length > 0) {
-            calc = calc.filter(r => filters.factory.includes(MAIN_SKU_MAP.get(r.sku)?.Factory ?? "-"));
+            plan = plan.filter(r => filters.factory.includes(MAIN_SKU_MAP.get(r.sku)?.Factory ?? "-"));
         }
         if (filters.warehouse.length > 0) {
-            calc = calc.filter(r => filters.warehouse.includes(r.wh));
+            // 창고 필터는 발주 Table 2 처럼 발주 계산 행의 창고로 거른다
+            const keep = new Set(computePoCalc(rows, filters.logicMode, shipRatio84d, forecastMap, trendMedians, baseDate).filter(r => filters.warehouse.includes(r.wh)).map(r => r.sku));
+            plan = plan.filter(r => keep.has(r.sku));
         }
 
-        const skuPoSum = new Map<string, number>();
-        for (const r of calc) skuPoSum.set(r.sku, (skuPoSum.get(r.sku) ?? 0) + r.finalPoQty);
-
-        const totalSkuCount = skuPoSum.size;
-        const needCount = [...skuPoSum.values()].filter(v => v > 0).length;
-        const totalQty = calc.reduce((sum, r) => sum + r.finalPoQty, 0);
-        const healthyCount = totalSkuCount - needCount;
+        const needCount = plan.filter(r => r.poQty > 0).length;
+        const totalQty = plan.reduce((sum, r) => sum + r.poQty, 0);
+        const healthyCount = plan.length - needCount;
 
         return { needCount, totalQty, healthyCount };
-    }, [rows, filters, shipRatio84d, forecastMap, trendMedians]);
+    }, [rows, filters, shipRatio84d, forecastMap, trendMedians, trendMediansByWh, poManageQuery.data, poBalQuery.data, t]);
 
     const shipSummary = useMemo(
         () => computeShipSummary(rows, filters, shipRatio84d, forecastMap, trendMediansByWh, baseDateFromGathDe(filters.gathDe)),
