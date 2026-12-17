@@ -21,6 +21,13 @@ function upDown(v: number, engine: number, tol = 0): string {
     return v > engine + tol ? UP : v < engine - tol ? DOWN : "bg-inherit";
 }
 
+/** 캐파로 줄인 달만: "1개월 보유 23일 · 2개월 보유 30일" */
+function capNote(r: DisplayRow, t: T): string {
+    return [r.capLabel, ...r.monthLabels]
+        .map((l, i) => l ? `${i + 1}${t("개월", "M")} ${l}` : "")
+        .filter(Boolean).join(" · ");
+}
+
 function buildColumns(logicMode: FilterState["logicMode"], t: T): DataTableColumn<DisplayRow>[] {
     const columns: DataTableColumn<DisplayRow>[] = [
         { key: "SKU",     label: "SKU",              align: "left",  getValue: r => r.sku },
@@ -65,9 +72,9 @@ function buildColumns(logicMode: FilterState["logicMode"], t: T): DataTableColum
     const manual = logicMode === "manual" || logicMode === "default_manual";
     columns.push({
         key: "MANUAL_FLAG", label: t("비고", "Note"), align: "left",
-        getValue: r => [manual && r.usingManual ? t("매뉴얼", "Manual") : "", r.capLabel].filter(Boolean).join(" · "),
-        render: r => [manual && r.usingManual ? `ℹ️ ${t("매뉴얼", "Manual")}` : "", r.capLabel].filter(Boolean).join(" · "),
-        cellClassName: r => r.capLabel ? "text-[#e65100] font-semibold" : "bg-inherit",
+        getValue: r => [manual && r.usingManual ? t("매뉴얼", "Manual") : "", capNote(r, t)].filter(Boolean).join(" · "),
+        render: r => [manual && r.usingManual ? `ℹ️ ${t("매뉴얼", "Manual")}` : "", capNote(r, t)].filter(Boolean).join(" · "),
+        cellClassName: r => capNote(r, t) ? "text-[#e65100] font-semibold" : "bg-inherit",
     });
 
     return columns;

@@ -11,7 +11,8 @@
 //
 // 공장 캐파 = 사이드바 캐파 칸과 같은 값(발주할 때 월 단위로 넣음), 1개월에만 건다.
 //   넘치면 공장마다 ① 보유 45일 → 23일 하루씩 ② 추세 ½ ③ 추세 없음 순서로 줄이고, 캐파 안에 들어오는 단계에서 멈춘다.
-// 2·3개월 = 앞 달 예상재고 + 앞 달 발주 − 30일 판매, 45일치 필요재고에서 모자란 만큼 (선적 2~5주차와 같은 식, 줄이기 전 값으로).
+// 2·3개월 = 앞 달 예상재고 + 앞 달 발주 − 30일 판매, 45일치 필요재고에서 모자란 만큼 (선적 2~5주차와 같은 식).
+//   캐파도 달마다 같은 값으로 걸고, 넘치면 1개월과 같은 순서로 줄인다(12-17 현경님). 앞 달은 줄인 값을 이어받는다.
 
 import type { SummaryRow } from "@/app/api/salessummary/route";
 import type { IntransitPoRow, PlanPoRow } from "@/app/api/pomanage/route";
@@ -232,6 +233,8 @@ export type PoPlanRow = PoCalcRowAgg & {
     factory: string;
     /** 발주량(1개월)을 캐파로 줄인 단계 설명 */
     capLabel: string;
+    /** 발주량(2·3개월)을 캐파로 줄인 단계 설명 */
+    monthLabels: [string, string];
     month2: number;
     month3: number;
     fix: PoFix;
@@ -284,6 +287,28 @@ export function computePoPlan(args: {
     };
     const fixed = arrivals ? fitCapacity(skus, capacity, (sku, lv) => fixAt(rollAt(sku, lv.trendScale), lv).order) : null;
 
+    // 2·3개월: 앞 달(줄인 값)을 이어받고, 달마다 캐파를 다시 맞춘다. 30일 판매·필요재고는 그 달 단계 값으로.
+    const state = new Map(skus.map(sku => {
+        const c = engineAt(eng.levelOf.get(sku) ?? PO_FULL_LEVEL).get(sku)!;
+        return [sku, { projected: Math.max(0, c.projected120d), order: c.finalPoQty }];
+    }));
+    const monthAt = (sku: string, lv: PoLevel) => {
+        const st = state.get(sku)!, need = engineAt(lv).get(sku)!.need45d, daily = need / poLevelDays(lv);
+        const projected = st.projected + st.order - daily * 30;
+        return { projected, order: Math.round(Math.min(Math.max(0, need - projected), Math.max(0, need))) };
+    };
+    const months = new Map(skus.map(sku => [sku, { orders: [0, 0], labels: ["", ""] as [string, string] }]));
+    for (let k = 0; k < 2; k++) {
+        const fit = fitCapacity(skus, capacity, (sku, lv) => monthAt(sku, lv).order);
+        const next = skus.map(sku => {
+            const lv = fit.levelOf.get(sku) ?? PO_FULL_LEVEL, m = monthAt(sku, lv), o = months.get(sku)!;
+            o.orders[k] = m.order;
+            o.labels[k] = poLevelLabel(lv, t);
+            return [sku, { projected: Math.max(0, m.projected), order: m.order }] as const;
+        });
+        for (const [sku, st] of next) state.set(sku, st);
+    }
+
     const out: PoPlanRow[] = skus.map(sku => {
         const base = full.get(sku)!;
         const lv = eng.levelOf.get(sku) ?? PO_FULL_LEVEL;
@@ -296,23 +321,11 @@ export function computePoPlan(args: {
             finalPoQty: cut.finalPoQty,
             factory: poFactoryOf(sku),
             capLabel: poLevelLabel(lv, t),
-            month2: 0,
-            month3: 0,
+            monthLabels: months.get(sku)!.labels,
+            month2: months.get(sku)!.orders[0],
+            month3: months.get(sku)!.orders[1],
             fix: { sold: cut.poPred120, end: Math.max(0, cut.projected120d), need: cut.need45d, order: cut.finalPoQty, label: "", none: true },
         };
-
-        // 2·3개월: 줄인 1개월을 이어받고, 판매·필요재고는 줄이기 전 값으로
-        const need = base.need45d, daily = base.need45d / PO_NEED_DAYS;
-        let prevProjected = Math.max(0, row.projected120d), prevOrder = row.finalPoQty;
-        const months: number[] = [];
-        for (let k = 0; k < 2; k++) {
-            const projected = prevProjected + prevOrder - daily * 30;
-            const order = Math.round(Math.min(Math.max(0, need - projected), Math.max(0, need)));
-            months.push(order);
-            prevProjected = Math.max(0, projected);
-            prevOrder = order;
-        }
-        [row.month2, row.month3] = months;
 
         if (fixed) {
             const flv = fixed.levelOf.get(sku) ?? PO_FULL_LEVEL;
