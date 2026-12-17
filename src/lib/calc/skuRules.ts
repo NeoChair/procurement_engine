@@ -19,6 +19,12 @@ export function isSkuListed(sku: string): boolean {
     return isOn == null || !HIDDEN_IS_ON.has(isOn.trim().toUpperCase());
 }
 
+/** 발주·선적 요약 숫자(필요 SKU·총 수량·정상 SKU)에 셀 SKU: IsOn FALSE·KEEP 은 뺌 (12-17 현경님, mai 와 같게). */
+export function isInSummary(sku: string): boolean {
+    const isOn = WH_FLAGS.get(sku)?.IsOn?.trim().toUpperCase();
+    return isOn !== "FALSE" && isOn !== "KEEP";
+}
+
 /** 목록엔 보이지만 선적·발주는 무조건 0, Status Grey (12-17 현경님: MAT-ME-BA, IsOn KEEP).
  *  모든 창고 OFF 로 본다 — mai.neochair.com/procu · HGDW engine.py ZERO_SKU_PREFIXES 와 같음. */
 export function isZeroSku(sku: string): boolean {

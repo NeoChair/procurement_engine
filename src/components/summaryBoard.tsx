@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 import { baseDateFromGathDe } from "@/lib/snapshot";
 import { computePoCalc } from "@/lib/calc/poCalc";
 import { buildArrivals, computePoPlan } from "@/lib/calc/poFix";
+import { isInSummary } from "@/lib/calc/skuRules";
 import { computeShipSummary } from "@/lib/calc/shipSummary";
 import type { FilterState } from "@/components/sidebarFilters";
 import { useSalesSummary, useForecastMap, usePoManage, usePoBal, EMPTY_SUMMARY } from "@/lib/queries";
@@ -43,7 +44,7 @@ export default function SummaryBoard({
         let plan = computePoPlan({
             rows, logicMode: filters.logicMode, shipRatio84d, forecastMap, trendMedians, trendMediansByWh, baseDate,
             capacity: filters.capacity, arrivals: d ? buildArrivals(d.intransit, d.plan, baseDate) : null, poBal: poBalQuery.data ?? {}, t,
-        }).rows;
+        }).rows.filter(r => isInSummary(r.sku));   // IsOn FALSE·KEEP 은 요약에 안 셈
 
         if (filters.skuQuery) {
             const q = filters.skuQuery.toUpperCase();
