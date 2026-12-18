@@ -31,7 +31,7 @@ function buildColumns(logicMode: FilterState["logicMode"], t: T): DataTableColum
         { key: "OH",      label: t("현재고", "On-Hand"),align: "right", getValue: r => r.oh ?? 0,       render: r => n(r.oh) },
         { key: "IT",      label: t("이동중재고", "In-Transit"),align: "right", getValue: r => r.it ?? 0,       render: r => n(r.it) },
         { key: "SP",      label: t("생산계획", "Stuffing Plan"),align: "right", getValue: r => r.shipPlan ?? 0, render: r => n(r.shipPlan) },
-        // 발주 잔량 (12-17 현경님): 발주 (2월 발주~) − 이동중 (4월 출발~) − 선적계획 (이 스냅샷), 0 바닥 (/api/pobal)
+        // 발주 잔량 (12-18 현경님): 구매팀 엑셀 값 그대로 (/api/pobal, src/data/po-balance)
         { key: "BAL",     label: t("발주 잔량", "Open PO Balance"), align: "right", getValue: r => r.poBal ?? 0, render: r => n(r.poBal) },
         { key: "DAILY",   label: t("120일 이후 예상 판매량", "Daily Forecast Sales after 120 Days"), align: "right", getValue: r => r.manualDaily ?? r.daily ?? 0, render: r => n(r.manualDaily ?? r.daily) },
         // 엔진 칸(120일치 예상판매량·45일치 필요재고·예상재고 (기간 뒤)·발주량 (1개월))은 숨김 — 발주 = 보정만 (12-17 현경님)
