@@ -10,7 +10,7 @@
 // 도착일 = PO 목록(이동중재고·선적계획): ETA 가 있으면 그대로, ETD 만 있으면 ETD + CA 45 · GA·TX·NJ 65 · WF 95일,
 //   둘 다 없으면 PO 번호 주차(ISO) 월요일을 ETD 로. 도착 주 = ETA + 7일이 속한 주 월요일, 이번 주 전이면 뺀다.
 //
-// 공장 캐파 = 사이드바 캐파 칸과 같은 값(발주할 때 월 단위로 넣음), 1개월에만 건다.
+// 공장 캐파 = 사이드바 주간 캐파(1주차 칸) × 4 (12-18 현경님: 발주는 월이라 주 값 × 4. 그전엔 같은 칸에 월 값을 따로 넣었음).
 //   넘치면 공장마다 ① 보유 45일 → 23일 하루씩 ② 추세 ½ ③ 추세 없음 순서로 줄이고, 캐파 안에 들어오는 단계에서 멈춘다.
 // 2·3개월 = 앞 달 예상재고 + 앞 달 발주 − 30일 판매, 45일치 필요재고에서 모자란 만큼 (선적 2~5주차와 같은 식).
 //   캐파도 달마다 같은 값으로 걸고, 넘치면 1개월과 같은 순서로 줄인다(12-17 현경님). 앞 달은 줄인 값을 이어받는다.
@@ -30,6 +30,8 @@ import { isSkuListed, isZeroSku } from "./skuRules";
 import type { CapacityTable } from "./capacity";
 
 const MIN_NEED_DAYS = 23;
+/** 발주 캐파 = 주간 캐파 × 이 값 (한 달 = 4주). */
+export const PO_CAP_WEEKS = 4;
 const DAY = 86_400_000;
 
 /** 캐파가 넘칠 때 차례로 시도하는 단계 (① 45→23일 하루씩, ② 추세 ½, ③ 추세 없음). */
@@ -213,7 +215,8 @@ function fitCapacity(
     const levelOf = new Map<string, PoLevel>();
     const report: PoCapReportRow[] = [];
     for (const [factory, list] of byFactory) {
-        const cap = capacity[factory]?.[0];
+        const week = capacity[factory]?.[0];
+        const cap = week == null ? undefined : week * PO_CAP_WEEKS;
         const sum = (lv: PoLevel) => list.reduce((acc, sku) => acc + orderAt(sku, lv), 0);
         const need = sum(PO_FULL_LEVEL);
         let level = PO_FULL_LEVEL, got = need, over = false;
