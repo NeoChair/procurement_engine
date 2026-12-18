@@ -1,0 +1,418 @@
+[
+  {
+    "SKU": "CHA-GM-ABT-FBBL",
+    "QTY": 1120
+  },
+  {
+    "SKU": "CHA-GM-ABT-FBGR",
+    "QTY": 1010
+  },
+  {
+    "SKU": "CHA-GM-ABT-PUBK",
+    "QTY": 1580
+  },
+  {
+    "SKU": "CHA-GM-ABT-PUBR",
+    "QTY": 740
+  },
+  {
+    "SKU": "CHA-GM-APEX-BK",
+    "QTY": 790
+  },
+  {
+    "SKU": "CHA-HC-CLD-FBGY",
+    "QTY": 310
+  },
+  {
+    "SKU": "CHA-HC-CLD-RSWH",
+    "QTY": 310
+  },
+  {
+    "SKU": "CHA-HC-CLD-TDPK",
+    "QTY": 460
+  },
+  {
+    "SKU": "CHA-HC-CLD-TDWH",
+    "QTY": 1290
+  },
+  {
+    "SKU": "CHA-HC-CLD-VLBK",
+    "QTY": 1130
+  },
+  {
+    "SKU": "CHA-HC-CZD-BG",
+    "QTY": 100
+  },
+  {
+    "SKU": "CHA-HC-CZD-BR",
+    "QTY": 50
+  },
+  {
+    "SKU": "CHA-HC-CZPU-BK",
+    "QTY": 100
+  },
+  {
+    "SKU": "CHA-HC-CZPU-BR",
+    "QTY": 250
+  },
+  {
+    "SKU": "CHA-HC-CZPU-IV",
+    "QTY": 100
+  },
+  {
+    "SKU": "CHA-HC-CZPU-PK",
+    "QTY": 50
+  },
+  {
+    "SKU": "CHA-HC-CZW-BL",
+    "QTY": 80
+  },
+  {
+    "SKU": "CHA-HC-CZW-GY",
+    "QTY": 910
+  },
+  {
+    "SKU": "CHA-HC-CZW-TDPK",
+    "QTY": 2650
+  },
+  {
+    "SKU": "CHA-HC-CZW-TDWH",
+    "QTY": 550
+  },
+  {
+    "SKU": "CHA-HC-CZY-BG",
+    "QTY": 150
+  },
+  {
+    "SKU": "CHA-HC-CZY-GY",
+    "QTY": 460
+  },
+  {
+    "SKU": "CHA-HC-CZY-PK",
+    "QTY": 310
+  },
+  {
+    "SKU": "CHA-PU-DIA-BK",
+    "QTY": 3850
+  },
+  {
+    "SKU": "CHA-PU-DIA-BR",
+    "QTY": 0
+  },
+  {
+    "SKU": "CHA-PU-DIA-CR",
+    "QTY": 0
+  },
+  {
+    "SKU": "CHA-PU-DIA-GY",
+    "QTY": 0
+  },
+  {
+    "SKU": "CHA-PU-HPAC-BK",
+    "QTY": 0
+  },
+  {
+    "SKU": "CHA-GM-NEX-BK",
+    "QTY": 13950
+  },
+  {
+    "SKU": "CHA-GM-NEX-BL",
+    "QTY": 860
+  },
+  {
+    "SKU": "CHA-GM-NEX-PK",
+    "QTY": 340
+  },
+  {
+    "SKU": "CHA-GM-NEX-RD",
+    "QTY": 660
+  },
+  {
+    "SKU": "CHA-GM-NEX-WH",
+    "QTY": 680
+  },
+  {
+    "SKU": "CHA-GM-NYX-BK",
+    "QTY": 6500
+  },
+  {
+    "SKU": "CHA-GM-NYX-BL",
+    "QTY": 1680
+  },
+  {
+    "SKU": "CHA-GM-NYX-RD",
+    "QTY": 1510
+  },
+  {
+    "SKU": "CHA-GM-NYX-WH",
+    "QTY": 230
+  },
+  {
+    "SKU": "CHA-GM-PCC-FBBL",
+    "QTY": 330
+  },
+  {
+    "SKU": "CHA-GM-PCC-FBGR",
+    "QTY": 700
+  },
+  {
+    "SKU": "CHA-GM-PCC-PUBK",
+    "QTY": 2650
+  },
+  {
+    "SKU": "CHA-GM-PCC-PUBR",
+    "QTY": 550
+  },
+  {
+    "SKU": "CHA-GM-PCC-PUPK",
+    "QTY": 640
+  },
+  {
+    "SKU": "CHA-GM-PCC-PUWH",
+    "QTY": 370
+  },
+  {
+    "SKU": "CHA-MS-CPS-BG",
+    "QTY": 430
+  },
+  {
+    "SKU": "CHA-MS-CPS-BK",
+    "QTY": 5710
+  },
+  {
+    "SKU": "CHA-MS-CPS-GY",
+    "QTY": 390
+  },
+  {
+    "SKU": "CHA-MS-CPS-IV",
+    "QTY": 270
+  },
+  {
+    "SKU": "CHA-MS-CPS-PK",
+    "QTY": 1180
+  },
+  {
+    "SKU": "CHA-MS-CPS-SB",
+    "QTY": 430
+  },
+  {
+    "SKU": "CHA-MS-DBS-BG",
+    "QTY": 200
+  },
+  {
+    "SKU": "CHA-MS-DBS-BK",
+    "QTY": 1300
+  },
+  {
+    "SKU": "CHA-MS-DBS-GY",
+    "QTY": 100
+  },
+  {
+    "SKU": "CHA-MS-DBS-PK",
+    "QTY": 450
+  },
+  {
+    "SKU": "CHA-MS-DBS-PR",
+    "QTY": 100
+  },
+  {
+    "SKU": "CHA-MS-ETC-BK",
+    "QTY": 3060
+  },
+  {
+    "SKU": "CHA-MS-ETC-BL",
+    "QTY": 390
+  },
+  {
+    "SKU": "CHA-MS-ETC-GY",
+    "QTY": 250
+  },
+  {
+    "SKU": "CHA-MS-M28-BG",
+    "QTY": 560
+  },
+  {
+    "SKU": "CHA-MS-M28-BK",
+    "QTY": 1370
+  },
+  {
+    "SKU": "CHA-MS-M28-GY",
+    "QTY": 900
+  },
+  {
+    "SKU": "CHA-MS-M28-PK",
+    "QTY": 4400
+  },
+  {
+    "SKU": "CHA-MS-M28-PR",
+    "QTY": 580
+  },
+  {
+    "SKU": "CHA-MS-NEC-BG",
+    "QTY": 1520
+  },
+  {
+    "SKU": "CHA-MS-NEC-GY",
+    "QTY": 150
+  },
+  {
+    "SKU": "CHA-MS-NEC-IV",
+    "QTY": 1120
+  },
+  {
+    "SKU": "CHA-MS-NEC-PK",
+    "QTY": 4060
+  },
+  {
+    "SKU": "CHA-MS-NEC-PR",
+    "QTY": 270
+  },
+  {
+    "SKU": "CHA-MS-STDBS-BG",
+    "QTY": 350
+  },
+  {
+    "SKU": "CHA-MS-STDBS-BK",
+    "QTY": 450
+  },
+  {
+    "SKU": "CHA-MS-STDBS-GY",
+    "QTY": 380
+  },
+  {
+    "SKU": "CHA-MS-STDBS-PK",
+    "QTY": 230
+  },
+  {
+    "SKU": "CHA-MS-STDBS-PR",
+    "QTY": 220
+  },
+  {
+    "SKU": "CHA-MS-STNEC-BG",
+    "QTY": 100
+  },
+  {
+    "SKU": "CHA-MS-STNEC-BK",
+    "QTY": 200
+  },
+  {
+    "SKU": "CHA-MS-STNEC-GY",
+    "QTY": 170
+  },
+  {
+    "SKU": "CHA-MS-STNEC-IV",
+    "QTY": 400
+  },
+  {
+    "SKU": "CHA-MS-STNEC-PK",
+    "QTY": 500
+  },
+  {
+    "SKU": "CHA-MS-STNEC-PR",
+    "QTY": 390
+  },
+  {
+    "SKU": "CHA-HC-TDY-BL",
+    "QTY": 1110
+  },
+  {
+    "SKU": "CHA-HC-TDY-GR",
+    "QTY": 50
+  },
+  {
+    "SKU": "CHA-HC-TDY-PK",
+    "QTY": 120
+  },
+  {
+    "SKU": "CHA-HC-TDY-PR",
+    "QTY": 590
+  },
+  {
+    "SKU": "CHA-HC-TDY-WH",
+    "QTY": 120
+  },
+  {
+    "SKU": "MAT-HY-BA-10F",
+    "QTY": 1245
+  },
+  {
+    "SKU": "MAT-HY-BA-10Q",
+    "QTY": 1400
+  },
+  {
+    "SKU": "MAT-HY-BA-10T",
+    "QTY": 1490
+  },
+  {
+    "SKU": "MAT-HY-BA-12F",
+    "QTY": 1850
+  },
+  {
+    "SKU": "MAT-HY-BA-12Q",
+    "QTY": 4860
+  },
+  {
+    "SKU": "MAT-HY-BA-12T",
+    "QTY": 775
+  },
+  {
+    "SKU": "MAT-HY-BN-8F",
+    "QTY": 4265
+  },
+  {
+    "SKU": "MAT-HY-BN-8T",
+    "QTY": 4150
+  },
+  {
+    "SKU": "MAT-HY-PL-10F",
+    "QTY": 35
+  },
+  {
+    "SKU": "MAT-HY-PL-10Q",
+    "QTY": 20
+  },
+  {
+    "SKU": "MAT-HY-PL-10T",
+    "QTY": 30
+  },
+  {
+    "SKU": "MAT-HY-PL-12F",
+    "QTY": 185
+  },
+  {
+    "SKU": "MAT-HY-PL-12K",
+    "QTY": 95
+  },
+  {
+    "SKU": "MAT-HY-PL-12Q",
+    "QTY": 210
+  },
+  {
+    "SKU": "MAT-HY-PL-12T",
+    "QTY": 150
+  },
+  {
+    "SKU": "MAT-HY-PL-12TXL",
+    "QTY": 30
+  },
+  {
+    "SKU": "MAT-HY-PL-14F",
+    "QTY": 100
+  },
+  {
+    "SKU": "MAT-HY-PL-14K",
+    "QTY": 155
+  },
+  {
+    "SKU": "MAT-HY-PL-14Q",
+    "QTY": 315
+  },
+  {
+    "SKU": "MAT-HY-PL-14T",
+    "QTY": 20
+  },
+  {
+    "SKU": "MAT-HY-PL-14TXL",
+    "QTY": 20
+  }
+]

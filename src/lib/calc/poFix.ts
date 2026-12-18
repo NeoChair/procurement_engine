@@ -5,7 +5,8 @@
 //   그 날 재고 = 앞 날 재고 + 그 날 도착 − 하루 판매, 0 밑으로 안 감. 기간 뒤 도착은 안 셈.
 //   하루 판매 = 선적 엔진 창고별 기준판매량 × 30일 구간 추세(구간 비율 1~2배).
 //   매뉴얼 예측은 발주 엔진처럼 (기준일 + 발주 기간) 달 하나만 본다: 값이 있으면 기간 내내 그 값 × 84일 실출고 비율(CA·TX·NJ·GA, 추세 없음).
-//   필요재고(보정) = 발주 기간 다음 45일 동안 창고별 하루 판매 합. 발주량(보정) = MIN(MAX(0, 필요재고 − 끝 재고 합), 필요재고).
+//   필요재고(보정) = 엔진 45일치 필요재고 그대로 (12-18 현경님: 필요재고는 발주·선적 모두 엔진 기준, 구간별로 굴리는 건 리드타임 소요량만).
+//     캐파 단계도 엔진과 같은 단계 값(보유 일수·추세 ½·없음). 발주량(보정) = MIN(MAX(0, 필요재고 − 끝 재고 합), 필요재고).
 // 도착일 = PO 목록(이동중재고·선적계획): ETA 가 있으면 그대로, ETD 만 있으면 ETD + CA 45 · GA·TX·NJ 65 · WF 95일,
 //   둘 다 없으면 PO 번호 주차(ISO) 월요일을 ETD 로. 도착 주 = ETA + 7일이 속한 주 월요일, 이번 주 전이면 뺀다.
 //
@@ -120,7 +121,7 @@ function sumParts(r: SummaryRow, parts: string[], suffix: string): number {
     return parts.reduce((acc, p) => acc + ((r[`${p}_${suffix}` as keyof SummaryRow] as number) ?? 0), 0);
 }
 
-type RollResult = { end: number; sold: number; after: Float64Array };
+type RollResult = { end: number; sold: number };
 
 /** 한 SKU 의 창고별 굴림. trendScale = 캐파 단계의 추세 비율. */
 function rollSku(
@@ -132,7 +133,6 @@ function rollSku(
     manualQty: number | null,
 ): RollResult {
     const H = poHorizonDays(r.SKU);
-    const after = new Float64Array(PO_NEED_DAYS);
     let end = 0, sold = 0;
     for (const [wh, { parts }] of Object.entries(WH_GROUPS) as [WhKey, { parts: string[] }][]) {
         // 기준판매량 = 선적 엔진과 같음: 7일 중앙값이 0이면 중앙값 식과 평균값 식 중 큰 값
@@ -156,9 +156,8 @@ function rollSku(
             stock = Math.max(0, stock - u);
         }
         end += stock;
-        for (let i = 0; i < PO_NEED_DAYS; i++) after[i] += rate(H + i);
     }
-    return { end, sold, after };
+    return { end, sold };
 }
 
 export type PoFix = {
@@ -173,10 +172,8 @@ export type PoFix = {
     none: boolean;
 };
 
-/** bal = 발주 잔량 (도착 날짜가 없어 끝 재고에만 더함), zero = MAT-ME-BA (발주 0) */
-function fixAt(o: RollResult, lv: PoLevel, bal: number, zero: boolean): { sold: number; end: number; need: number; order: number } {
-    let need = 0;
-    for (let i = 0; i < poLevelDays(lv); i++) need += o.after[i];
+/** need = 엔진 필요재고(그 캐파 단계), bal = 발주 잔량 (도착 날짜가 없어 끝 재고에만 더함), zero = MAT-ME-BA (발주 0) */
+function fixAt(o: RollResult, need: number, bal: number, zero: boolean): { sold: number; end: number; need: number; order: number } {
     const end = o.end + bal;
     return {
         sold: Math.round(o.sold),
@@ -281,7 +278,7 @@ export function computePoPlan(args: {
     const skus = [...full.keys()];
     const eng = fitCapacity(skus, capacity, (sku, lv) => engineAt(lv).get(sku)?.finalPoQty ?? 0);
 
-    // 보정: 굴림은 추세 비율마다 한 번 (보유 일수만 줄이는 단계는 끝 재고가 같고 필요재고만 다름)
+    // 보정: 굴림은 추세 비율마다 한 번 (보유 일수만 줄이는 단계는 끝 재고가 같음). 필요재고는 그 단계의 엔진 값
     const summaryBySku = new Map(rows.map(r => [r.SKU, r]));
     const useManual = logicMode === "manual" || logicMode === "default_manual";
     const rolls = new Map<string, RollResult>();
@@ -296,7 +293,7 @@ export function computePoPlan(args: {
         }
         return o;
     };
-    const fixOf = (sku: string, lv: PoLevel) => fixAt(rollAt(sku, lv.trendScale), lv, poBal[sku] ?? 0, isZeroSku(sku));
+    const fixOf = (sku: string, lv: PoLevel) => fixAt(rollAt(sku, lv.trendScale), engineAt(lv).get(sku)?.need45d ?? 0, poBal[sku] ?? 0, isZeroSku(sku));
     const fixed = arrivals ? fitCapacity(skus, capacity, (sku, lv) => fixOf(sku, lv).order) : null;
 
     // 2·3개월: 앞 달(줄인 값)을 이어받고, 달마다 캐파를 다시 맞춘다. 30일 판매·필요재고는 그 달 단계 값으로.
