@@ -8,9 +8,10 @@ import type { FilterState } from "@/components/sidebarFilters";
 import { computeShipTables, type Ship2Row } from "@/lib/calc/shipCalc";
 import type { CapReportRow } from "@/lib/calc/capacity";
 import type { CapOverRow } from "@/lib/calc/shipCalc";
-import { useSalesSummary, useForecastMap, EMPTY_SUMMARY } from "@/lib/queries";
+import { useSalesSummary, useForecastMap, usePoManage, EMPTY_SUMMARY } from "@/lib/queries";
 import { isWhOn, isSkuListed } from "@/lib/calc/skuRules";
-import { buildColorFixHook } from "@/lib/calc/colorFix";
+import { buildArrivals } from "@/lib/calc/poFix";
+import { buildShipFixHook, type ShipFixRun } from "@/lib/calc/shipFix";
 import type { ModelShare } from "@/lib/calc/modelShare";
 import type { RatioWh } from "@/lib/calc/rebalance";
 import { useLang } from "@/lib/i18n";
@@ -124,8 +125,12 @@ function buildShip2Columns(
     t: (ko: string, en: string) => string,
     shipQtyFix: Map<string, number>,
     modelShare84d: ModelShare,
-    fixedKeys: Set<string>,
+    fixRuns: Map<string, ShipFixRun>,
 ): DataTableColumn<Ship2Row>[] {
+    // 보정 칸 값 (PO 목록을 못 불러와 보정을 못 하면 엔진 값)
+    const initProj = (r: Ship2Row) => Math.max(0, (r.oh ?? 0) + (r.it ?? 0) + (r.shipPlan ?? 0) - (r.predPeriod ?? 0));
+    const fixSold = (r: Ship2Row) => fixRuns.get(r.key)?.sold ?? r.predPeriod ?? 0;
+    const fixInit = (r: Ship2Row) => fixRuns.get(r.key)?.init ?? initProj(r);
     function weekColumn(field: WeekField, label: string): DataTableColumn<Ship2Row> {
         return {
             key: field.toUpperCase(),
@@ -170,6 +175,12 @@ function buildShip2Columns(
             key: "PRED_PERIOD", label: t("리드타임 소요량", "Lead-Time Demand"), align: "right",
             getValue: r => r.predPeriod ?? 0, render: r => n(r.predPeriod),
         },
+        // 리드타임 소요량 (0 제외): 도착 시점을 따져 하루씩 굴릴 때 재고가 있어서 실제로 나가는 양 (shipFix.ts)
+        {
+            key: "PRED_PERIOD_FIX", label: t("리드타임 소요량 (0 제외)", "Lead-Time Demand (excl. stockout)"), align: "right",
+            getValue: fixSold, render: r => n(fixSold(r)),
+            cellClassName: r => fixSold(r) < (r.predPeriod ?? 0) - 1 ? "!bg-[#fff0e0] text-[#c2540a] font-semibold" : "bg-inherit",
+        },
         // 1주차 선적량 = MIN(MAX(0, 28일치 − (가용재고 − 리드타임 소요량)), 28일치).
         // 재배분(Rebalance)이 켜져 있으면 재배분 결과라서 수식으로 재현할 수 없으므로 값 그대로 둔다.
         {
@@ -178,10 +189,10 @@ function buildShip2Columns(
                 ? undefined
                 : `=ROUND(MIN(MAX(0,${c("NEED28", row)}-((${c("OH", row)}+${c("IT", row)}+${c("SP", row)})-${c("PRED_PERIOD", row)})),MAX(0,${c("NEED28", row)})),0)`,
         },
-        // 1주차 선적량을 CHA 컬러 보정(장기 품절로 0 가까이 내려간 창고에 그 컬러의 실출고 기준치 바닥값)으로 다시 계산한 값.
+        // 1주차 선적량을 도착 때 예상재고 = 초기 예상재고 (보정)으로 다시 계산한 값 (shipFix.ts, mai 와 같음).
         // 선적량과 나란히 비교하려고 바로 옆에 둔다. 원래 선적량과 다르면 파랑(늘어남)/주황(줄어듦).
         {
-            key: "SHIP_QTY_FIX", label: t("선적량(보정)", "Shipping Plan Qty (Color Fix)"), align: "right",
+            key: "SHIP_QTY_FIX", label: t("선적량(보정)", "Shipping Plan Qty (Adjusted)"), align: "right",
             getValue: r => shipQtyFix.get(r.key) ?? r.shipQty,
             render: r => n(shipQtyFix.get(r.key) ?? r.shipQty),
             cellClassName: r => {
@@ -189,12 +200,18 @@ function buildShip2Columns(
                 return v > r.shipQty ? "!bg-[#e3f2fd] text-[#1565c0] font-semibold" : v < r.shipQty ? "!bg-[#fff0e0] text-[#c2540a] font-semibold" : "bg-inherit";
             },
         },
-        // -- 아래 4개는 xlsx 다운로드에서 2~5주차 선적량을 살아있는 수식으로 재현하기 위한 도움 컬럼(화면엔 안 보임).
+        // -- 초기 예상재고와 아래 숨김 3개(2~4주차 이후 예상재고)는 xlsx 다운로드에서 2~5주차 선적량을 살아있는 수식으로 재현하기 위한 도움 컬럼.
         // 숨김 컬럼끼리 나란히 붙으면 ExcelJS 저장 버그로 뒤엣것의 숨김이 풀리므로, 항상 보이는 week 컬럼을 사이에 둔다. --
         {
-            key: "INIT_PROJ", label: t("초기 예상재고", "Initial Projected Stock"), hiddenInView: true,
+            key: "INIT_PROJ", label: t("초기 예상재고", "Initial Projected Stock"),
             getValue: r => computeEffective(r, overrides[r.key]).proj[0],
             getFormula: (_r, row) => `=MAX(0,(${c("OH", row)}+${c("IT", row)}+${c("SP", row)})-${c("PRED_PERIOD", row)})`,
+        },
+        // 초기 예상재고 (보정) = 도착 시점·재고 0 바닥으로 리드타임 끝까지 굴린 끝 재고 (shipFix.ts). 선적량(보정)의 1주차 도착 때 예상재고.
+        {
+            key: "INIT_PROJ_FIX", label: t("초기 예상재고 (보정)", "Initial Projected Stock (Adjusted)"), align: "right",
+            getValue: fixInit, render: r => n(fixInit(r)),
+            cellClassName: r => fixInit(r) > initProj(r) ? "!bg-[#e3f2fd] text-[#1565c0] font-semibold" : fixInit(r) < initProj(r) ? "!bg-[#fff0e0] text-[#c2540a] font-semibold" : "bg-inherit",
         },
         {
             ...weekColumn("week2", t("선적량 2주", "Shipping Plan Qty Week 2")), key: "WEEK2",
@@ -250,14 +267,9 @@ function buildShip2Columns(
 
     columns.push({
         // 기준판매량에 쓴 식: 7일 중앙값 0이라 평균값 식이 더 커서 쓴 행만 "평균", 나머지는 "중앙값".
-        // 선적량(보정)에서 장기 품절이라 실출고 기준치로 올린 행은 "평균 → 기준치"처럼 뒤에 붙인다(매뉴얼 행은 보정이 안 쓰이므로 제외).
         key: "BASE_RULE", label: t("기준", "Base"), align: "left",
-        getValue: r => {
-            const base = r.avgWins ? t("평균", "Average") : t("중앙값", "Median");
-            return fixedKeys.has(r.key) && r.manualDaily == null ? `${base} → ${t("기준치", "Baseline")}` : base;
-        },
-        cellClassName: r => fixedKeys.has(r.key) && r.manualDaily == null ? "!bg-[#e8f5e9] text-[#2e7d32] font-semibold"
-            : r.avgWins ? "!bg-[#e3f2fd] text-[#1565c0] font-semibold" : "bg-inherit",
+        getValue: r => r.avgWins ? t("평균", "Average") : t("중앙값", "Median"),
+        cellClassName: r => r.avgWins ? "!bg-[#e3f2fd] text-[#1565c0] font-semibold" : "bg-inherit",
     });
     columns.push({
         // 캐파로 1주차를 줄인 경우만: 줄인 보유 일수, 추세까지 줄였으면 추세 변화.
@@ -299,7 +311,9 @@ export default function ShipTable2({ filters }: { filters: FilterState }) {
     const { t } = useLang();
     const summaryQuery = useSalesSummary(filters.gathDe);
     const forecastMap = useForecastMap();
-    const { data: rows, shipRatio84d, colorFixBase, modelShare84d, trendMediansByWh } = summaryQuery.data ?? EMPTY_SUMMARY;
+    const { data: rows, shipRatio84d, modelShare84d, trendMediansByWh } = summaryQuery.data ?? EMPTY_SUMMARY;
+    // 선적량(보정)의 도착 날짜용 PO 목록 (못 불러오면 보정 칸은 엔진 값)
+    const poManageQuery = usePoManage(filters.gathDe);
     const loading = summaryQuery.isPending;
     const error = summaryQuery.error?.message ?? null;
     // SKU+창고(row.key)별 사람이 직접 고친 선적량/2~5주차. 세션 임시 상태 — DB에는 저장하지 않는다.
@@ -324,17 +338,16 @@ export default function ShipTable2({ filters }: { filters: FilterState }) {
         const baseDate = baseDateFromGathDe(filters.gathDe);
         const tables = computeShipTables(rows, skuMeta, filters.logicMode, filters.rebalance, filters.week1AllocMode, shipRatio84d, forecastMap, trendMediansByWh, baseDate,
             { enabled: true, capacity: filters.capacity });
-        // 선적량(보정): 같은 조건에 컬러 보정 훅만 넣어 한 번 더 계산한다. 1일치는 장기 품절 컬러 창고만 바뀌고(BK 제외),
-        // 캐파·재배분은 기존 규칙 그대로 전체에 적용된다(캐파가 넘치면 BK 포함 다 같이 줄어든다).
-        const fixHook = buildColorFixHook(colorFixBase);
-        const fixedKeys = new Set<string>(); // 기준판매량을 실출고 기준치로 올린 행 ("기준" 칸 표시용)
-        const fixTables = computeShipTables(rows, skuMeta, filters.logicMode, filters.rebalance, filters.week1AllocMode, shipRatio84d, forecastMap, trendMediansByWh, baseDate,
-            { enabled: true, capacity: filters.capacity }, (sku, wh, baseDaily) => {
-                const v = fixHook(sku, wh, baseDaily);
-                if (v > baseDaily) fixedKeys.add(`${sku}__${wh}__t2`);
-                return v;
-            });
-        const shipQtyFix = new Map(fixTables.table2.map(row => [row.key, row.shipQty]));
+        // 선적량(보정): 같은 조건에 1주차 도착 때 예상재고만 도착 시점·0 바닥으로 굴린 값으로 바꿔 한 번 더 계산한다(shipFix.ts).
+        // 캐파·WF 합산·재배분은 기존 규칙 그대로 전체에 적용된다.
+        const po = poManageQuery.data;
+        const fixRuns = new Map<string, ShipFixRun>();
+        let shipQtyFix = new Map<string, number>();
+        if (po) {
+            const fixTables = computeShipTables(rows, skuMeta, filters.logicMode, filters.rebalance, filters.week1AllocMode, shipRatio84d, forecastMap, trendMediansByWh, baseDate,
+                { enabled: true, capacity: filters.capacity }, buildShipFixHook(buildArrivals(po.intransit, po.plan, baseDate), fixRuns));
+            shipQtyFix = new Map(fixTables.table2.map(row => [row.key, row.shipQty]));
+        }
         // 창고별 FALSE 행도 숨기지 않고 선적량 0으로 보여준다(계산은 shipCalc에서 0 처리).
         // IsOn이 FALSE/false인 SKU는 목록에서 뺀다.
         let r = tables.table2.filter(row => isSkuListed(row.sku));
@@ -342,12 +355,12 @@ export default function ShipTable2({ filters }: { filters: FilterState }) {
         // 계산모드/재배분과 무관하게 항상 같은 순서(SKU→창고)로 유지해야, 사용자가 컬럼 정렬 중일 때
         // 동점 행들의 순서가 계산모드 변경만으로 뒤섞이지 않는다. 선적량 큰 순 기본표시는 defaultSort로 처리.
         r = [...r].sort((a, b) => a.sku.localeCompare(b.sku) || a.wh.localeCompare(b.wh));
-        return { rows: r, capReport: tables.capReport, capOverByRebalance: tables.capOverByRebalance, shipQtyFix, fixedKeys };
-    }, [rows, filters, shipRatio84d, colorFixBase, forecastMap, trendMediansByWh]);
+        return { rows: r, capReport: tables.capReport, capOverByRebalance: tables.capOverByRebalance, shipQtyFix, fixRuns };
+    }, [rows, filters, shipRatio84d, poManageQuery.data, forecastMap, trendMediansByWh]);
 
     const columns = useMemo(
-        () => buildShip2Columns(filters.logicMode, filters.rebalance, overrides, handleEdit, t, displayRows.shipQtyFix, modelShare84d, displayRows.fixedKeys),
-        [filters.logicMode, filters.rebalance, overrides, t, displayRows.shipQtyFix, modelShare84d, displayRows.fixedKeys],
+        () => buildShip2Columns(filters.logicMode, filters.rebalance, overrides, handleEdit, t, displayRows.shipQtyFix, modelShare84d, displayRows.fixRuns),
+        [filters.logicMode, filters.rebalance, overrides, t, displayRows.shipQtyFix, modelShare84d, displayRows.fixRuns],
     );
 
     if (loading) return <div className="px-2 py-4 text-gray-500">{t("불러오는 중...", "Loading...")}</div>;

@@ -3,7 +3,6 @@ import { NextRequest, NextResponse } from "next/server";
 import sql from "mssql";
 import { RATIO_WAREHOUSES, type RatioWh } from "@/lib/calc/rebalance";
 import { isHiddenSku } from "@/lib/calc/logicMode";
-import { computeColorFixBase, isColorFixSku, type ColorFixBase } from "@/lib/calc/colorFix";
 import { computeModelShare } from "@/lib/calc/modelShare";
 
 export interface SummaryRow {
@@ -496,7 +495,6 @@ export async function GET(request: NextRequest) {
             shipDailyBySku.get(r.SKU)!.set(r.D, r);
         }
 
-        const colorFixBase: ColorFixBase = {};
         for (const [sku, dayMap] of cleanBySku) {
             const allCleanDays = [...dayMap.entries()]
                 .filter(([, ok]) => ok)
@@ -512,12 +510,6 @@ export async function GET(request: NextRequest) {
             }
             const ratio = toRatio(sum);
             if (ratio) shipRatio84d[sku] = ratio;
-
-            // CHA 컬러 보정 바닥값(clean day의 창고별 하루 평균 = 실출고 기준치, 최근 180일 안 clean day만) — 선적 Table 2 "선적량(보정)" 컬럼용.
-            if (isColorFixSku(sku)) {
-                const base = computeColorFixBase(allCleanDays, shipDailyBySku.get(sku), today);
-                if (base) colorFixBase[sku] = base;
-            }
         }
 
         //console.log(shipRatio84d);
@@ -567,7 +559,6 @@ export async function GET(request: NextRequest) {
             gathDe: rows.find((r) => r.GATH_DE)?.GATH_DE ?? null,
             refDate,
             shipRatio84d,
-            colorFixBase,
             modelShare84d,
             trendMedians,
             trendMediansByWh,
