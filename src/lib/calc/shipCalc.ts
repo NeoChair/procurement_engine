@@ -248,8 +248,8 @@ export function computeShipTables(
     baseDate?: Date,
     /** 공장별 주간 캐파 상한 (사이드바 입력). enabled=false거나 없으면 기존과 같다. */
     capOptions?: { enabled: boolean; capacity: CapacityTable },
-    /** 창고별 기준판매량(추세 곱하기 전)을 바꾸는 훅. 반환값이 그 창고의 기준판매량이 된다(컬러 보정용). 없으면 기존과 같다. */
-    baseDailyHook?: (sku: string, wh: WhKey, baseDaily: number) => number,
+    /** 선적량(보정)용: 행마다 1주차 도착 때 예상재고를 바꾸는 훅(shipFix.ts). oh = 그 창고 현재고(반올림). 없으면 기존과 같다. */
+    proj0Hook?: (sku: string, wh: WhKey, oh: number, ctx: ShipCtx) => ShipCtx["proj0"],
 ): { table1: Ship1Row[]; table2: Ship2Row[]; capReport: CapReportRow[]; capOverByRebalance: CapOverRow[] } {
     const table1: Ship1Row[] = [];
     const table2: Ship2Row[] = [];
@@ -294,9 +294,7 @@ export function computeShipTables(
             const medianDaily = newProductDaily(cy7, cy28, cy56);
             const avgDaily = newProductDaily(a7, a28, a56);
             const useAvgRule = cy7 === 0;
-            const baseDaily0 = useAvgRule ? Math.max(medianDaily, avgDaily) : medianDaily;
-            // 보정 훅은 추세를 곱하기 전에 넣는다 → 이후 추세·리드타임 소요량·캐파·재배분은 기존과 똑같이 돈다.
-            const baseDaily = baseDailyHook ? baseDailyHook(r.SKU, wh, baseDaily0) : baseDaily0;
+            const baseDaily = useAvgRule ? Math.max(medianDaily, avgDaily) : medianDaily;
             const avgWins = useAvgRule && avgDaily > medianDaily;
             // 제안 3: 평균 기준을 쓰는 창고(7일 중앙값 0) 중 56일 안에 판매가 있는 곳은 최소 50개 보유.
             // 판매가 아예 없는 창고까지 50개씩 보내지 않도록 baseDaily > 0 조건을 둔다.
@@ -375,14 +373,13 @@ export function computeShipTables(
 
             // 1~5주차 선적량은 아래 runShipWeeks에서 한꺼번에 계산한다(공장별 캐파 상한을 같이 맞추려고).
             // 캐파가 없으면 기존 식(MIN(MAX(0, 28일치 − (가용재고 − 리드타임 소요량)), 28일치) + 롤링)과 같다.
-            shipCtxs.push({
-                factory,
-                ctx: {
-                    whOn, avail, lt, safetyDays, isLow,
-                    trend: manualDaily == null ? trendCtx : null,
-                    flatDaily: effectiveDaily,
-                },
-            });
+            const ctx: ShipCtx = {
+                whOn, avail, lt, safetyDays, isLow,
+                trend: manualDaily == null ? trendCtx : null,
+                flatDaily: effectiveDaily,
+            };
+            if (proj0Hook) ctx.proj0 = proj0Hook(r.SKU, wh, Math.round(oh), ctx);
+            shipCtxs.push({ factory, ctx });
             const shipQty = 0, week2 = 0, week3 = 0, week4 = 0, week5 = 0;
 
 
