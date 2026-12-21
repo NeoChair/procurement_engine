@@ -49,6 +49,11 @@ export type ShipCtx = {
     trend: { baseDaily: number; shipTrend: number; segments: { days: number; t: number }[] } | null;
     /** 추세 모드가 아닐 때 1일치 (매뉴얼 예측 또는 엔진값) */
     flatDaily: number;
+    /**
+     * 선적량(보정)용: 1주차 "도착 때 예상재고"를 (가용재고 − 리드타임 소요량) 대신 이 값으로 쓴다(shipFix.ts).
+     * 인자 = 캐파 단계의 추세 비율(trendScale). 없으면 기존 식.
+     */
+    proj0?: (trendScale: number) => number;
 };
 
 export type LevelCalc = {
@@ -87,8 +92,10 @@ function levelCalc(ctx: ShipCtx, lv: CutLevel): LevelCalc {
 type RowState = { prevProjected: number; prevShip: number };
 
 /** 한 행의 k주차(0=1주차) 선적량. 기존 shipCalc/rollMultiWeek 식과 같다. */
-function weekShip(ctx: ShipCtx, lc: LevelCalc, k: number, st: RowState): { ship: number; nextProjected: number } {
-    const projected = k === 0 ? ctx.avail - lc.predPeriod : st.prevProjected + st.prevShip - lc.shownDaily * 7;
+function weekShip(ctx: ShipCtx, lc: LevelCalc, lv: CutLevel, k: number, st: RowState): { ship: number; nextProjected: number } {
+    const projected = k === 0
+        ? (ctx.proj0 ? ctx.proj0(lv.trendScale) : ctx.avail - lc.predPeriod)
+        : st.prevProjected + st.prevShip - lc.shownDaily * 7;
     const ship = ctx.whOn ? Math.round(Math.min(Math.max(0, lc.need - projected), Math.max(0, lc.need))) : 0;
     return { ship, nextProjected: Math.max(0, projected) };
 }
@@ -192,7 +199,7 @@ export function runShipWeeks(
             const cap = hasCap && k === 0 ? capFor(caps, 0) : null;
             const calcAt = (lv: CutLevel) => idxs.map((i, j) => {
                 const lc = levelCalc(items[i].ctx, lv);
-                return { lc, ...weekShip(items[i].ctx, lc, k, states[j]) };
+                return { lc, ...weekShip(items[i].ctx, lc, lv, k, states[j]) };
             });
             const sum = (rows: { ship: number }[]) => rows.reduce((a, r) => a + r.ship, 0);
 
